@@ -1,0 +1,29 @@
+{
+  "name": "youtube-nocookie (Mobile Cloud Dev)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:20",
+  "postCreateCommand": "npm install",
+  "postStartCommand": "bash .devcontainer/start-dev.sh",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Live Preview (Auto-Reload)",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "files.autoSave": "afterDelay",
+        "files.autoSaveDelay": 800,
+        "editor.wordWrap": "on",
+        "editor.minimap.enabled": false,
+        "editor.fontSize": 14,
+        "editor.tabSize": 2,
+        "workbench.startupEditor": "readme",
+        "git.autofetch": true,
+        "git.enableSmartCommit": true,
+        "git.confirmSync": false
+      }
+    }
+  }
+}

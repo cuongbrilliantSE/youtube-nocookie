@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "View Dev Server Logs",
+      "type": "shell",
+      "command": "tail -f /tmp/youtube-nocookie-dev.log",
+      "problemMatcher": []
+    },
+    {
+      "label": "Restart Live Dev Server",
+      "type": "shell",
+      "command": "pkill -f 'scripts/dev.js|server.js' || true; bash .devcontainer/start-dev.sh",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Syntax Check",
+      "type": "shell",
+      "command": "npm run check",
+      "problemMatcher": []
+    }
+  ]
+}

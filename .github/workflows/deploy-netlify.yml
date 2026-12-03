@@ -1,0 +1,77 @@
+name: Check & Auto-Deploy Netlify
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: netlify-deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    name: Syntax & File Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run syntax check
+        run: npm run check
+
+  deploy-netlify:
+    name: Deploy Web to Netlify
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check Netlify credentials
+        id: check_secrets
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Netlify GitHub Actions deploy skipped (secrets not set)"
+              echo ""
+              echo "- Nếu bạn đã link repo này trực tiếp trong **Netlify Dashboard → Site configuration → Build & deploy**, Netlify đã tự động deploy rồi — không cần làm thêm gì."
+              echo "- Nếu muốn deploy qua GitHub Actions, vào **Repo Settings → Secrets and variables → Actions** và thêm 2 secret: \`NETLIFY_AUTH_TOKEN\` và \`NETLIFY_SITE_ID\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Deploy Production to Netlify (main)
+        if: steps.check_secrets.outputs.configured == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          npx --yes netlify-cli deploy --prod --dir=public --functions=netlify/functions --message="Deploy from GitHub Actions (${GITHUB_SHA::7})"
+
+      - name: Deploy Preview to Netlify (PR)
+        if: steps.check_secrets.outputs.configured == 'true' && github.event_name == 'pull_request'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          npx --yes netlify-cli deploy --dir=public --functions=netlify/functions --message="PR #${{ github.event.pull_request.number }} (${GITHUB_SHA::7})"

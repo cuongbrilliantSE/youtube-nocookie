@@ -1,6 +1,15 @@
 [build]
+  command = "node scripts/check.js"
   publish = "public"
   functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[dev]
+  publish = "public"
+  functions = "netlify/functions"
+  port = 8888
 
 [[redirects]]
   from = "/api/search"

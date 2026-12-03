@@ -4,6 +4,7 @@ if (typeof dns.setDefaultResultOrder === 'function') {
 }
 
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const yts = require('yt-search');
 const { exec } = require('child_process');
@@ -14,9 +15,76 @@ const execPromise = util.promisify(exec);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const LIVE_RELOAD = process.env.LIVE_RELOAD === '1';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const LIVE_RELOAD_SNIPPET =
+  `<script>(function(){var es=new EventSource('/__live-reload'),lost=false;es.onmessage=function(e){if(e.data==='reload')location.reload();};es.onerror=function(){lost=true;};es.onopen=function(){if(lost)location.reload();};})();</script>`;
+
+function sendIndexHtml(res) {
+  const indexPath = path.join(PUBLIC_DIR, 'index.html');
+  if (!LIVE_RELOAD) {
+    return res.sendFile(indexPath);
+  }
+  fs.readFile(indexPath, 'utf8', (err, html) => {
+    if (err) {
+      return res.status(500).send('Failed to load index.html');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('html').send(html.replace('</body>', `${LIVE_RELOAD_SNIPPET}\n</body>`));
+  });
+}
+
+if (LIVE_RELOAD) {
+  const liveClients = new Set();
+
+  app.get('/__live-reload', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(': connected\n\n');
+    liveClients.add(res);
+
+    const heartbeat = setInterval(() => {
+      res.write(': ping\n\n');
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      liveClients.delete(res);
+    });
+  });
+
+  let reloadTimer = null;
+  const triggerReload = () => {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => {
+      for (const client of liveClients) {
+        client.write('data: reload\n\n');
+      }
+    }, 120);
+  };
+
+  try {
+    fs.watch(PUBLIC_DIR, { recursive: true }, triggerReload);
+  } catch {
+    fs.watch(PUBLIC_DIR, triggerReload);
+  }
+
+  app.use((req, res, next) => {
+    if (!req.path.startsWith('/api/') && req.path !== '/__live-reload') {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
+
+  app.get(['/', '/index.html'], (req, res) => sendIndexHtml(res));
+}
 
 // Serve static files from the 'public' directory
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(PUBLIC_DIR));
 
 // Search API endpoint — uses YouTube's internal search endpoint
 app.get('/api/search', async (req, res) => {
@@ -799,13 +867,16 @@ app.get('/api/video/facebook', (req, res) => {
 
 // Catch-all route to serve index.html
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  sendIndexHtml(res);
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`==================================================`);
   console.log(`  YouTube No-Cookie Embed Server is running!`);
   console.log(`  Local URL: http://localhost:${PORT}`);
+  if (LIVE_RELOAD) {
+    console.log(`  Live Reload: ENABLED (watching public/ & server.js)`);
+  }
   console.log(`==================================================`);
 });
 

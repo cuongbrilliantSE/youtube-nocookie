@@ -19,7 +19,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentChannelName = '';
     let searchContinuationToken = '';
     let isLoadingMoreSearch = false;
-    const API_BASE = (location.hostname === 'localhost' && location.port !== '') ? '' : 'https://jolly-mousse-2aec3a.netlify.app';
+    const isCapacitorNative =
+        Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        location.protocol === 'capacitor:' ||
+        location.protocol === 'file:' ||
+        (location.hostname === 'localhost' && location.port === '');
+    const API_BASE = isCapacitorNative ? 'https://jolly-mousse-2aec3a.netlify.app' : '';
 
     // ── Avatar palette ──
     const AVATAR_COLORS = ['#3FCFC0', '#B58EF0', '#E8A93F', '#5FA8F5', '#6EE7B7', '#F0A8C8'];

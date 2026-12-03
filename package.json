@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js",
+    "dev": "node scripts/dev.js",
+    "check": "node scripts/check.js",
     "postinstall": "patch-package",
     "cap:sync": "cap sync",
     "cap:open:android": "cap open android",
