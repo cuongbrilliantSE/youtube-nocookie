@@ -35,3 +35,9 @@
   from = "/api/proxy-image"
   to = "/.netlify/functions/proxy-image"
   status = 200
+
+[[redirects]]
+  from = "/api/related"
+  to = "/.netlify/functions/related"
+  status = 200
+

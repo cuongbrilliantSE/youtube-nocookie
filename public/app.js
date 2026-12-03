@@ -19,6 +19,19 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentChannelName = '';
     let searchContinuationToken = '';
     let isLoadingMoreSearch = false;
+    let recVideos = [];
+    let recBuffer = [];
+    let recContinuations = [];
+    let recProfile = null;
+    let recChips = [];
+    let activeRecChip = { id: 'all', label: 'Tất cả', type: 'all' };
+    let recCacheKey = '';
+    let recRefreshEpoch = 0;
+    let recRequestToken = 0;
+    let isLoadingRecs = false;
+    let isLoadingMoreRecs = false;
+    let activeWatchSession = null;
+    const Recommender = window.YeutubeRecommender || null;
     const isCapacitorNative =
         Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
         location.protocol === 'capacitor:' ||
@@ -135,6 +148,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Home view
     const homeHeading = document.getElementById('homeHeading');
+    const homeRefreshBtn = document.getElementById('homeRefreshBtn');
+    const recChipsBar = document.getElementById('recChipsBar');
     const videoGrid = document.getElementById('videoGrid');
     const gridLoader = document.getElementById('gridLoader');
     const homeEmpty = document.getElementById('homeEmpty');
@@ -262,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (savedView === 'watch' && savedVideoStr) {
         try {
             const savedVideo = JSON.parse(savedVideoStr);
-            openWatch(savedVideo);
+            openWatch(savedVideo, { isRestore: true });
         } catch (e) {
             showHomeDefault();
         }
@@ -366,6 +381,9 @@ document.addEventListener('DOMContentLoaded', () => {
             el.classList.add('active');
         }
 
+        if (leavingWatch && !miniVideoData) {
+            flushActiveWatchDuration();
+        }
         if (leavingWatch && miniVideoData) {
             activateMiniPlayer();
         }
@@ -373,10 +391,18 @@ document.addEventListener('DOMContentLoaded', () => {
             deactivateMiniPlayer();
         }
 
-        if (v === 'saved') renderSavedView();
-        if (v === 'history') renderHistoryView();
+        if (v === 'saved') {
+            syncPersistedState();
+            renderSavedView();
+        }
+        if (v === 'history') {
+            syncPersistedState();
+            renderHistoryView();
+        }
         if (v === 'home') {
             if (query) {
+                if (homeRefreshBtn) homeRefreshBtn.style.display = 'none';
+                if (recChipsBar) recChipsBar.style.display = 'none';
                 renderVideoGrid(videoGrid, searchResults);
                 homeEmpty.style.display = 'none';
                 gridLoader.style.display = 'none';
@@ -405,6 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     miniCloseBtn.addEventListener('click', () => {
+        flushActiveWatchDuration();
         deactivateMiniPlayer();
         miniVideoData = null;
         watchStartTime = null;
@@ -546,6 +573,13 @@ document.addEventListener('DOMContentLoaded', () => {
     async function doSearch(q) {
         if (isSearching) return;
         isSearching = true;
+        recRequestToken++; // cancel any in-flight Home recommendation request
+        isLoadingRecs = false;
+        if (homeRefreshBtn) {
+            homeRefreshBtn.classList.remove('loading');
+            homeRefreshBtn.style.display = 'none';
+        }
+        if (recChipsBar) recChipsBar.style.display = 'none';
         videoGrid.innerHTML = '';
         homeEmpty.style.display = 'none';
         
@@ -595,13 +629,172 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function showHomeDefault() {
-        currentChannelFilter = null;
-        videoGrid.innerHTML = '';
-        gridLoader.style.display = 'none';
-        homeEmptyText.textContent = 'Nhập tên video hoặc từ khóa vào ô tìm kiếm phía trên.';
-        homeEmpty.style.display = 'flex';
+    // ── Home Personalized Recommendations ──
+    function syncPersistedState() {
+        try {
+            const storedHistory = JSON.parse(localStorage.getItem('yt_embed_history'));
+            if (Array.isArray(storedHistory)) history = storedHistory;
+        } catch (_) {}
+        try {
+            const storedSaved = JSON.parse(localStorage.getItem('hush_saved_v1'));
+            if (Array.isArray(storedSaved)) saved = storedSaved;
+        } catch (_) {}
     }
+
+    function renderRecChips() {
+        if (!recChipsBar) return;
+        if (!recChips || recChips.length <= 1) {
+            recChipsBar.style.display = 'none';
+            recChipsBar.innerHTML = '';
+            return;
+        }
+
+        recChipsBar.innerHTML = '';
+        recChips.forEach(chip => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `rec-chip${activeRecChip && activeRecChip.id === chip.id ? ' active' : ''}`;
+            btn.setAttribute('role', 'tab');
+            btn.setAttribute('aria-selected', activeRecChip && activeRecChip.id === chip.id ? 'true' : 'false');
+            btn.textContent = chip.label;
+            btn.addEventListener('click', () => {
+                if (activeRecChip && activeRecChip.id === chip.id) return;
+                activeRecChip = chip;
+                renderRecChips();
+                loadHomeRecommendations({ forceRefresh: false });
+            });
+            recChipsBar.appendChild(btn);
+        });
+        recChipsBar.style.display = 'flex';
+    }
+
+    function showHomeDefault(options = {}) {
+        syncPersistedState();
+        currentChannelFilter = null;
+        homeHeading.textContent = 'Dành cho bạn';
+
+        const ytHistory = (history || []).filter(item => item && item.id && (!item.platform || item.platform === 'youtube'));
+        if (!Recommender || ytHistory.length === 0) {
+            recVideos = [];
+            recBuffer = [];
+            recContinuations = [];
+            recProfile = null;
+            recChips = [];
+            recCacheKey = '';
+            videoGrid.innerHTML = '';
+            gridLoader.style.display = 'none';
+            if (homeRefreshBtn) homeRefreshBtn.style.display = 'none';
+            if (recChipsBar) recChipsBar.style.display = 'none';
+            homeEmptyText.textContent = 'Chưa có lịch sử xem. Hãy tìm kiếm và xem vài video để trang chủ đề xuất nội dung phù hợp cho bạn.';
+            homeEmpty.style.display = 'flex';
+            return;
+        }
+
+        const quickProfile = Recommender.buildUserProfile(history, saved);
+        if (quickProfile) {
+            recChips = quickProfile.chips || [];
+            if (!activeRecChip || !recChips.some(c => c.id === activeRecChip.id)) {
+                activeRecChip = recChips[0] || { id: 'all', label: 'Tất cả', type: 'all' };
+            }
+        }
+
+        const desiredCacheKey = `${Recommender.getHistorySignature(history, saved)}|${activeRecChip ? activeRecChip.id : 'all'}`;
+        if (!options.forceRefresh && desiredCacheKey === recCacheKey && recVideos.length > 0) {
+            homeEmpty.style.display = 'none';
+            gridLoader.style.display = 'none';
+            if (homeRefreshBtn) homeRefreshBtn.style.display = 'inline-flex';
+            renderRecChips();
+            renderVideoGrid(videoGrid, recVideos);
+            return;
+        }
+
+        loadHomeRecommendations(options);
+    }
+
+    async function loadHomeRecommendations({ forceRefresh = false } = {}) {
+        if (!Recommender) return;
+        if (forceRefresh) {
+            recRefreshEpoch++;
+        }
+
+        const myToken = ++recRequestToken;
+        isLoadingRecs = true;
+        hideError();
+        homeEmpty.style.display = 'none';
+        videoGrid.innerHTML = '';
+
+        if (homeRefreshBtn) {
+            homeRefreshBtn.style.display = 'inline-flex';
+            homeRefreshBtn.classList.add('loading');
+        }
+        renderRecChips();
+
+        const loaderText = gridLoader.querySelector('span');
+        if (loaderText) loaderText.textContent = 'Đang cá nhân hóa đề xuất cho bạn...';
+        gridLoader.style.display = 'flex';
+
+        try {
+            const feed = await Recommender.generateHomeFeed(history, saved, {
+                apiBase: API_BASE,
+                activeChip: activeRecChip,
+                refreshEpoch: recRefreshEpoch
+            });
+
+            if (myToken !== recRequestToken || query) return;
+
+            gridLoader.style.display = 'none';
+            isLoadingRecs = false;
+            if (homeRefreshBtn) homeRefreshBtn.classList.remove('loading');
+
+            if (!feed.hasHistory || !feed.videos || feed.videos.length === 0) {
+                homeEmptyText.textContent = feed.hasHistory
+                    ? 'Không thể tải đề xuất lúc này. Nhấn "Làm mới" hoặc thử tìm kiếm video.'
+                    : 'Chưa có lịch sử xem. Hãy tìm kiếm và xem vài video để trang chủ đề xuất nội dung phù hợp cho bạn.';
+                homeEmpty.style.display = 'flex';
+                return;
+            }
+
+            recProfile = feed.profile;
+            recChips = feed.chips || [];
+            if (!activeRecChip || !recChips.some(c => c.id === activeRecChip.id)) {
+                activeRecChip = recChips[0] || { id: 'all', label: 'Tất cả', type: 'all' };
+            }
+            renderRecChips();
+
+            const INITIAL_COUNT = 20;
+            recVideos = feed.videos.slice(0, INITIAL_COUNT);
+            recBuffer = feed.videos.slice(INITIAL_COUNT);
+            recContinuations = feed.continuations || [];
+            recCacheKey = `${Recommender.getHistorySignature(history, saved)}|${activeRecChip.id}`;
+
+            renderVideoGrid(videoGrid, recVideos);
+        } catch (err) {
+            if (myToken !== recRequestToken || query) return;
+            console.error('loadHomeRecommendations error:', err);
+            gridLoader.style.display = 'none';
+            isLoadingRecs = false;
+            if (homeRefreshBtn) homeRefreshBtn.classList.remove('loading');
+            showError('Không thể tải danh sách đề xuất. Vui lòng thử lại.');
+        }
+    }
+
+    if (homeRefreshBtn) {
+        homeRefreshBtn.addEventListener('click', () => {
+            if (isLoadingRecs || query) return;
+            loadHomeRecommendations({ forceRefresh: true });
+        });
+    }
+
+    window.addEventListener('yeutube:history-updated', () => {
+        syncPersistedState();
+        if (view === 'home' && !query) {
+            showHomeDefault();
+        } else if (view === 'history') {
+            renderHistoryView();
+        } else if (view === 'saved') {
+            renderSavedView();
+        }
+    });
 
     // ── Video Grid ──
     function renderVideoGrid(container, videos) {
@@ -676,11 +869,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ── Watch View ──
-    function openWatch(video) {
+    function openWatch(video, options = {}) {
+        flushActiveWatchDuration();
         currentVideo = video;
         miniVideoData = video;
         sessionStorage.setItem('yt_nocookie_video', JSON.stringify(video));
         watchStartTime = Date.now();
+        activeWatchSession = { id: video.id, startedAt: watchStartTime };
         hasAutoAdvanced = false;
         videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 
@@ -723,7 +918,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         updateSaveBtnState();
-        addToHistory(video);
+        if (!options.isRestore) {
+            addToHistory(video);
+        }
         switchView('watch');
         loadSuggested(video);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -797,17 +994,38 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const gl = 'VN';
             const hl = 'vi';
-            const q = encodeURIComponent(video.author || video.title || 'music');
-            const res = await fetch(`${API_BASE}/api/search?q=${q}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}`);
-            const data = await res.json();
+            let relatedVideos = [];
+
+            if (video.id) {
+                try {
+                    const relRes = await fetch(`${API_BASE}/api/related?id=${encodeURIComponent(video.id)}&hl=${hl}&gl=${gl}`);
+                    if (relRes.ok) {
+                        const relData = await relRes.json();
+                        if (relData && relData.success && Array.isArray(relData.videos) && relData.videos.length > 0) {
+                            relatedVideos = relData.videos;
+                        }
+                    }
+                } catch (_) {
+                    // Fall back to search below
+                }
+            }
+
+            if (relatedVideos.length === 0) {
+                const q = encodeURIComponent(video.author || video.title || 'music');
+                const res = await fetch(`${API_BASE}/api/search?q=${q}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}`);
+                const data = await res.json();
+                if (data && data.success && Array.isArray(data.videos)) {
+                    relatedVideos = data.videos;
+                }
+            }
 
             suggestedList.innerHTML = '';
-            if (!data.success || !data.videos || data.videos.length === 0) {
+            if (relatedVideos.length === 0) {
                 suggestedList.innerHTML = '<p style="font-size:13px;color:var(--textFaint);padding:8px 6px;">Không có video liên quan.</p>';
                 return;
             }
 
-            currentSuggested = data.videos.filter(v => v.id !== video.id).slice(0, 8);
+            currentSuggested = relatedVideos.filter(v => v.id !== video.id).slice(0, 10);
             currentSuggested.forEach(v => {
                 suggestedList.appendChild(createSuggestedItem(v));
             });
@@ -821,12 +1039,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const item = document.createElement('div');
         item.className = 'suggested-item';
         const thumb = video.thumbnail || `${API_BASE}/api/thumbnail?id=${video.id}`;
-        const viewsText = video.views ? `${formatViews(video.views)} lượt xem` : '';
+        const viewsText = video.views ? `${formatViews(video.views)}${video.isLive ? ' người xem' : ' lượt xem'}` : '';
 
         item.innerHTML = `
             <div class="suggested-thumb-wrap">
                 <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy">
-                ${video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : ''}
+                ${video.isLive ? `<span class="live-badge">TRỰC TIẾP</span>` : (video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : '')}
             </div>
             <div class="suggested-info">
                 <div class="suggested-title">${escHtml(video.title)}</div>
@@ -898,6 +1116,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 id: item.id,
                 title: item.title,
                 author: item.channel || item.author || '',
+                authorUrl: item.authorUrl || '',
+                desc: item.desc || '',
                 thumbnail: thumb,
                 views: item.views,
                 ago: item.ago,
@@ -911,6 +1131,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     clearHistoryBtn.addEventListener('click', () => {
         history = [];
+        recVideos = [];
+        recBuffer = [];
+        recContinuations = [];
+        recProfile = null;
+        recChips = [];
+        recCacheKey = '';
+        activeRecChip = { id: 'all', label: 'Tất cả', type: 'all' };
         saveHistory();
         renderHistoryView();
     });
@@ -928,24 +1155,44 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── History storage ──
     function addToHistory(video) {
-        history = history.filter(item => item.id !== video.id);
-        history.unshift({
-            id: video.id,
-            title: video.title || '',
-            channel: video.author || '',
-            author: video.author || '',
-            thumbnail: video.thumbnail || `${API_BASE}/api/thumbnail?id=${video.id}`,
-            views: video.views,
-            ago: video.ago,
-            duration: video.duration,
-            isLive: video.isLive || false,
-            platform: 'youtube',
-            url: `https://www.youtube-nocookie.com/embed/${video.id}`,
-            timestamp: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
-        });
-        if (history.length > 30) history.pop();
+        syncPersistedState();
+        if (Recommender) {
+            history = Recommender.upsertHistoryEntry(history, video, API_BASE);
+        } else {
+            history = history.filter(item => item.id !== video.id);
+            history.unshift({
+                id: video.id,
+                title: video.title || '',
+                channel: video.author || '',
+                author: video.author || '',
+                authorUrl: video.authorUrl || '',
+                thumbnail: video.thumbnail || `${API_BASE}/api/thumbnail?id=${video.id}`,
+                views: video.views,
+                ago: video.ago,
+                duration: video.duration,
+                isLive: video.isLive || false,
+                platform: 'youtube',
+                url: `https://www.youtube-nocookie.com/embed/${video.id}`,
+                timestamp: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
+            });
+            if (history.length > 50) history.pop();
+        }
         saveHistory();
     }
+
+    function flushActiveWatchDuration() {
+        if (!activeWatchSession || !activeWatchSession.id || !activeWatchSession.startedAt) return;
+        const elapsed = (Date.now() - activeWatchSession.startedAt) / 1000;
+        const watchedId = activeWatchSession.id;
+        activeWatchSession = null;
+        if (Recommender && elapsed >= 2) {
+            syncPersistedState();
+            history = Recommender.updateHistoryWatchDuration(history, watchedId, elapsed);
+            saveHistory();
+        }
+    }
+
+    window.addEventListener('pagehide', flushActiveWatchDuration);
 
     function saveHistory() {
         localStorage.setItem('yt_embed_history', JSON.stringify(history));
@@ -961,7 +1208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         errorMsg.style.display = 'none';
     }
 
-    // ── Infinite scroll for channel videos ──
+    // ── Infinite scroll for channel, search, and Home recommendations ──
     async function loadMoreChannelVideos() {
         if (isLoadingMoreChannel || !channelContinuationToken) return;
         isLoadingMoreChannel = true;
@@ -1028,6 +1275,60 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function loadMoreHomeRecommendations() {
+        if (!Recommender || isLoadingRecs || isLoadingMoreRecs || query || !recProfile) return;
+
+        // Drain pre-ranked in-memory buffer first for instant pagination
+        if (recBuffer.length >= 12 || (recBuffer.length > 0 && recContinuations.length === 0)) {
+            const batch = recBuffer.splice(0, 12);
+            batch.forEach(video => {
+                videoGrid.appendChild(createVideoCard(video));
+                recVideos.push(video);
+            });
+            return;
+        }
+
+        if (recContinuations.length === 0) return;
+
+        isLoadingMoreRecs = true;
+        const myToken = recRequestToken;
+        const loaderText = gridLoader.querySelector('span');
+        if (loaderText) loaderText.textContent = 'Đang tải thêm đề xuất...';
+        gridLoader.style.display = 'flex';
+
+        try {
+            const shownIds = new Set([
+                ...recVideos.map(v => v.id),
+                ...recBuffer.map(v => v.id)
+            ]);
+            const more = await Recommender.generateMoreFeed(recProfile, recContinuations, shownIds, {
+                apiBase: API_BASE,
+                activeChip: activeRecChip
+            });
+
+            if (myToken !== recRequestToken || query) return;
+            gridLoader.style.display = 'none';
+
+            recContinuations = more.continuations || [];
+            if (more.videos && more.videos.length > 0) {
+                recBuffer.push(...more.videos);
+            }
+
+            if (recBuffer.length > 0) {
+                const batch = recBuffer.splice(0, 16);
+                batch.forEach(video => {
+                    videoGrid.appendChild(createVideoCard(video));
+                    recVideos.push(video);
+                });
+            }
+        } catch (e) {
+            console.error('loadMoreHomeRecommendations error:', e);
+            gridLoader.style.display = 'none';
+        } finally {
+            isLoadingMoreRecs = false;
+        }
+    }
+
     window.addEventListener('scroll', () => {
         const scrollHeight = document.documentElement.scrollHeight;
         const scrollTop = window.scrollY || document.documentElement.scrollTop;
@@ -1038,9 +1339,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 loadMoreChannelVideos();
             }
         } else if (view === 'home') {
-            if (!query) return;
             if (scrollHeight - scrollTop - clientHeight < 400) {
-                loadMoreSearchVideos();
+                if (query) {
+                    loadMoreSearchVideos();
+                } else {
+                    loadMoreHomeRecommendations();
+                }
             }
         }
     });

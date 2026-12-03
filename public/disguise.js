@@ -88,22 +88,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function addToHistory(video) {
-        D.history = D.history.filter(item => item.id !== video.id);
-        D.history.unshift({
-            id: video.id,
-            title: video.title || '',
-            channel: videoAuthor(video),
-            author: videoAuthor(video),
-            thumbnail: video.thumbnail || `/api/thumbnail?id=${video.id}`,
-            views: video.views,
-            ago: video.ago,
-            duration: video.duration,
-            isLive: video.isLive || false,
-            platform: 'youtube',
-            url: `https://www.youtube-nocookie.com/embed/${video.id}`,
-            timestamp: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
-        });
-        if (D.history.length > 30) D.history.pop();
+        if (window.YeutubeRecommender) {
+            D.history = window.YeutubeRecommender.upsertHistoryEntry(D.history, {
+                ...video,
+                author: videoAuthor(video)
+            });
+        } else {
+            D.history = D.history.filter(item => item.id !== video.id);
+            D.history.unshift({
+                id: video.id,
+                title: video.title || '',
+                channel: videoAuthor(video),
+                author: videoAuthor(video),
+                thumbnail: video.thumbnail || `/api/thumbnail?id=${video.id}`,
+                views: video.views,
+                ago: video.ago,
+                duration: video.duration,
+                isLive: video.isLive || false,
+                platform: 'youtube',
+                url: `https://www.youtube-nocookie.com/embed/${video.id}`,
+                timestamp: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
+            });
+            if (D.history.length > 50) D.history.pop();
+        }
         try { localStorage.setItem('yt_embed_history', JSON.stringify(D.history)); } catch (e) {}
     }
 
@@ -860,6 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (appShell) appShell.style.display = '';
             document.title = ORIGINAL_TITLE;
             stopTicker();
+            window.dispatchEvent(new CustomEvent('yeutube:history-updated'));
         }
     }
 

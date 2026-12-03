@@ -82,7 +82,14 @@
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
                         <span id="errorText">Đã có lỗi xảy ra.</span>
                     </div>
-                    <h2 class="view-heading" id="homeHeading">Dành cho bạn</h2>
+                    <div class="home-header-row">
+                        <h2 class="view-heading" id="homeHeading">Dành cho bạn</h2>
+                        <button class="home-refresh-btn" id="homeRefreshBtn" style="display:none" title="Làm mới đề xuất">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                            <span>Làm mới</span>
+                        </button>
+                    </div>
+                    <div class="rec-chips-bar" id="recChipsBar" style="display:none" role="tablist" aria-label="Chủ đề đề xuất"></div>
                     <div class="video-grid" id="videoGrid"></div>
                     <div class="grid-loader" id="gridLoader" style="display:none">
                         <div class="spinner"></div>
@@ -227,6 +234,7 @@
     <!-- ── Disguise Mode (fake VS Code shell) ── -->
     <div id="disguiseRoot" style="display:none"></div>
 
+    <script src="recommender.js"></script>
     <script src="app.js"></script>
     <script src="disguise.js"></script>
 </body>

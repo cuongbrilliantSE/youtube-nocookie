@@ -2,7 +2,7 @@ const parseInnerTubeViews = (viewsText) => {
   if (!viewsText) return 0;
   
   const clean = viewsText.toLowerCase()
-    .replace(/l\u01b0\u1ee3t xem|views|view|ng\u01b0\u1ee3i \u0111\u0103ng k\u00fd|subscribers|subscriber/g, '')
+    .replace(/l\u01b0\u1ee3t xem|ng\u01b0\u1eddi \u0111ang xem|ng\u01b0\u1eddi xem|watching|views|view|ng\u01b0\u1eddi \u0111\u0103ng k\u00fd|subscribers|subscriber/g, '')
     .trim();
 
   let multiplier = 1;
@@ -173,18 +173,23 @@ exports.handler = async function (event, context) {
           if (item.videoRenderer) {
             const v = item.videoRenderer;
             const videoId = v.videoId;
-            const title = v.title && v.runs ? v.title.simpleText : (v.title && v.title.runs && v.title.runs[0] && v.title.runs[0].text);
+            const title = v.title && (v.title.simpleText || (v.title.runs && v.title.runs.map(r => r.text).join('')));
             const thumbnail = `/api/thumbnail?id=${videoId}`;
             const duration = v.lengthText && (v.lengthText.simpleText || (v.lengthText.runs && v.lengthText.runs[0] && v.lengthText.runs[0].text));
-            const viewsText = v.viewCountText && (v.viewCountText.simpleText || (v.viewCountText.runs && v.viewCountText.runs[0] && v.viewCountText.runs[0].text));
+            const viewsText = v.viewCountText && (v.viewCountText.simpleText || (v.viewCountText.runs && v.viewCountText.runs.map(r => r.text).join('')));
             const ago = v.publishedTimeText && (v.publishedTimeText.simpleText || (v.publishedTimeText.runs && v.publishedTimeText.runs[0] && v.publishedTimeText.runs[0].text));
             const desc = v.descriptionSnippet && v.descriptionSnippet.runs && v.descriptionSnippet.runs.map(r => r.text).join('');
+            const isLive = Boolean(
+              (v.badges && v.badges.some(b => b.metadataBadgeRenderer && b.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')) ||
+              (!duration && /\u0111ang xem|watching/i.test(viewsText || ''))
+            );
 
             videos.push({
               id: videoId,
               title: title || '',
               thumbnail,
               duration: duration || '',
+              isLive,
               author: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].text || '',
               authorUrl: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].navigationEndpoint && v.ownerText.runs[0].navigationEndpoint.browseEndpoint && v.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId ? `/channel/${v.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId}` : '',
               views: parseInnerTubeViews(viewsText),
