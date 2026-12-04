@@ -366,20 +366,51 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ── Navigation ──
+    const sidebarLogo = document.getElementById('sidebarLogo');
+
+    function goHome() {
+        searchInput.value = '';
+        query = '';
+        currentChannelFilter = null;
+        searchFilter = 'relevance';
+        searchChannels = [];
+        searchDidYouMeanText = '';
+        searchRequestToken++;
+        if (searchAbortController) {
+            searchAbortController.abort();
+            searchAbortController = null;
+        }
+        isSearching = false;
+        activeRecChip = { id: 'all', label: 'Tất cả', type: 'all' };
+        closeSuggestions();
+        toggleSearchClear();
+        hideError();
+        switchView('home');
+        closeMobileNav();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    if (sidebarLogo) {
+        sidebarLogo.addEventListener('click', goHome);
+        sidebarLogo.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                goHome();
+            }
+        });
+    }
+
     navItems.forEach(item => {
         item.addEventListener('click', () => {
             const target = item.dataset.view;
-            if (target !== 'home') {
-                searchInput.value = '';
-                query = '';
-                currentChannelFilter = null;
-                toggleSearchClear();
-            } else {
-                searchInput.value = '';
-                query = '';
-                currentChannelFilter = null;
-                toggleSearchClear();
+            if (target === 'home') {
+                goHome();
+                return;
             }
+            searchInput.value = '';
+            query = '';
+            currentChannelFilter = null;
+            toggleSearchClear();
             switchView(target);
             closeMobileNav();
         });

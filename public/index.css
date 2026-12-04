@@ -107,6 +107,7 @@ img { display: block; }
     padding: 0 4px;
     text-decoration: none;
     user-select: none;
+    cursor: pointer;
 }
 
 /* Minimalist Logo Mark: Flat clean badge matching app accent */
