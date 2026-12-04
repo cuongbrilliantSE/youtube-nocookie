@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let suggestActiveIdx = -1;
     let suggestTimer = null;
     let suggestAbortController = null;
+    let suggestRequestToken = 0;
     const suggestCache = new Map();
     const SEARCH_FILTERS = [
         { id: 'relevance', label: 'Liên quan nhất' },
@@ -512,9 +513,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeSuggestions() {
+        suggestRequestToken++;
+        if (suggestTimer) {
+            clearTimeout(suggestTimer);
+            suggestTimer = null;
+        }
+        if (suggestAbortController) {
+            suggestAbortController.abort();
+            suggestAbortController = null;
+        }
         if (!searchSuggestBox) return;
         searchSuggestBox.style.display = 'none';
         searchInput.setAttribute('aria-expanded', 'false');
+        suggestItems = [];
         suggestActiveIdx = -1;
     }
 
@@ -563,6 +574,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 e.preventDefault();
                 if (item.type === 'direct' && item.videoId) {
                     closeSuggestions();
+                    searchInput.blur();
                     openWatchById(item.videoId);
                 } else {
                     submitSearchQuery(item.value);
@@ -592,6 +604,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function showSuggestionsFor(rawVal) {
         const val = (rawVal || '').trim();
+        const mySuggestToken = ++suggestRequestToken;
         if (suggestTimer) {
             clearTimeout(suggestTimer);
             suggestTimer = null;
@@ -636,14 +649,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         suggestTimer = setTimeout(async () => {
+            if (mySuggestToken !== suggestRequestToken) return;
             try {
                 suggestAbortController = new AbortController();
                 const res = await fetch(`${API_BASE}/api/suggest?q=${encodeURIComponent(val)}&hl=vi&gl=VN`, {
                     signal: suggestAbortController.signal
                 });
-                if (!res.ok) return;
+                if (!res.ok || mySuggestToken !== suggestRequestToken) return;
                 const data = await res.json();
-                if (searchInput.value.trim() !== val) return;
+                if (mySuggestToken !== suggestRequestToken || searchInput.value.trim() !== val) return;
                 const live = (data && data.success && Array.isArray(data.suggestions)) ? data.suggestions : [];
                 suggestCache.set(lowerVal, live);
                 if (suggestCache.size > 60) {
@@ -651,7 +665,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     suggestCache.delete(firstKey);
                 }
                 const combined = mergeHistoryAndSuggestions(matchingHistory, live);
-                if (document.activeElement === searchInput) {
+                if (document.activeElement === searchInput && mySuggestToken === suggestRequestToken) {
                     renderSuggestions(combined);
                 }
             } catch (_) {
@@ -678,6 +692,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const q = (rawInput !== undefined ? rawInput : searchInput.value).trim();
         if (!q) return;
         closeSuggestions();
+        searchInput.blur();
         searchInput.value = q;
         query = q;
         toggleSearchClear();
@@ -695,6 +710,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     searchInput.addEventListener('focus', () => {
         showSuggestionsFor(searchInput.value);
+    });
+
+    searchInput.addEventListener('blur', () => {
+        closeSuggestions();
     });
 
     searchInput.addEventListener('input', () => {
