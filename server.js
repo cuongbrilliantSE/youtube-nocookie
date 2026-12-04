@@ -241,7 +241,8 @@ app.get('/api/related', async (req, res) => {
       [];
 
     const parsed = parseRelatedItems(results);
-    res.json({ success: true, ...parsed });
+    const video = parseWatchVideoInfo(data, id);
+    res.json({ success: true, video, ...parsed });
   } catch (error) {
     console.error('Related API error:', error);
     res.status(500).json({ error: 'Failed to fetch related videos' });
@@ -326,7 +327,12 @@ app.get('/api/thumbnail', async (req, res) => {
 // Image proxy endpoint — avoids browser CORS/hotlink blocks on yt3.googleusercontent.com
 app.get('/api/proxy-image', async (req, res) => {
   const url = req.query.url;
-  if (!url || (!url.startsWith('https://yt3.googleusercontent.com/') && !url.startsWith('https://lh3.googleusercontent.com/'))) {
+  if (
+    !url ||
+    (!url.startsWith('https://yt3.googleusercontent.com/') &&
+      !url.startsWith('https://lh3.googleusercontent.com/') &&
+      !url.startsWith('https://yt3.ggpht.com/'))
+  ) {
     return res.status(400).send('Invalid image URL');
   }
 
@@ -1223,4 +1229,131 @@ function parseRelatedItems(items) {
 
   return { videos, continuationToken };
 }
+
+function stripBidi(str) {
+  return String(str || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+}
+
+function parseWatchVideoInfo(data, videoId) {
+  const contents =
+    (data &&
+      data.contents &&
+      data.contents.twoColumnWatchNextResults &&
+      data.contents.twoColumnWatchNextResults.results &&
+      data.contents.twoColumnWatchNextResults.results.results &&
+      data.contents.twoColumnWatchNextResults.results.results.contents) ||
+    [];
+
+  const primary = contents.find((c) => c.videoPrimaryInfoRenderer)?.videoPrimaryInfoRenderer;
+  const secondary = contents.find((c) => c.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer;
+  if (!primary && !secondary) return null;
+
+  const title =
+    (primary &&
+      primary.title &&
+      (primary.title.simpleText || (primary.title.runs && primary.title.runs.map((r) => r.text).join('')))) ||
+    '';
+
+  const vc = primary && primary.viewCount && primary.viewCount.videoViewCountRenderer;
+  const viewsText =
+    (vc &&
+      ((vc.viewCount &&
+        (vc.viewCount.simpleText || (vc.viewCount.runs && vc.viewCount.runs.map((r) => r.text).join('')))) ||
+        (vc.shortViewCount &&
+          (vc.shortViewCount.simpleText ||
+            (vc.shortViewCount.runs && vc.shortViewCount.runs.map((r) => r.text).join('')))))) ||
+    '';
+  const isLive = Boolean((vc && vc.isLive) || /\u0111ang xem|watching/i.test(viewsText));
+  const ago =
+    (primary &&
+      ((primary.relativeDateText && primary.relativeDateText.simpleText) ||
+        (primary.dateText && primary.dateText.simpleText))) ||
+    '';
+
+  let author = '';
+  let browseId = '';
+  let subscribers = '';
+  let avatarUrl = '';
+
+  const owner = secondary && secondary.owner && secondary.owner.videoOwnerRenderer;
+  if (owner) {
+    if (owner.title) {
+      author =
+        owner.title.simpleText || (owner.title.runs && owner.title.runs.map((r) => r.text).join('')) || '';
+      const titleRun = owner.title.runs && owner.title.runs[0];
+      browseId =
+        (owner.navigationEndpoint &&
+          owner.navigationEndpoint.browseEndpoint &&
+          owner.navigationEndpoint.browseEndpoint.browseId) ||
+        (titleRun &&
+          titleRun.navigationEndpoint &&
+          titleRun.navigationEndpoint.browseEndpoint &&
+          titleRun.navigationEndpoint.browseEndpoint.browseId) ||
+        '';
+    }
+    if (owner.subscriberCountText) {
+      subscribers =
+        owner.subscriberCountText.simpleText ||
+        (owner.subscriberCountText.runs && owner.subscriberCountText.runs.map((r) => r.text).join('')) ||
+        '';
+    }
+    if (owner.thumbnail && owner.thumbnail.thumbnails && owner.thumbnail.thumbnails.length > 0) {
+      avatarUrl = owner.thumbnail.thumbnails[owner.thumbnail.thumbnails.length - 1].url || '';
+    }
+
+    if (!author && owner.attributedTitle) {
+      const collabItems =
+        owner.attributedTitle.commandRuns?.[0]?.onTap?.innertubeCommand?.showDialogCommand?.panelLoadingStrategy
+          ?.inlineContent?.dialogViewModel?.customContent?.listViewModel?.listItems || [];
+      const firstCollab = collabItems[0] && collabItems[0].listItemViewModel;
+      if (firstCollab) {
+        author = stripBidi(firstCollab.title && firstCollab.title.content);
+        const subRaw = stripBidi(firstCollab.subtitle && firstCollab.subtitle.content);
+        if (subRaw) {
+          const parts = subRaw.split('•').map((p) => stripBidi(p)).filter(Boolean);
+          const subPart = parts.find((p) => /ng\u01b0\u1eddi \u0111\u0103ng k\u00fd|subscriber/i.test(p)) || parts[parts.length - 1];
+          if (subPart && !subPart.startsWith('@')) subscribers = subPart;
+        }
+        browseId =
+          browseId ||
+          firstCollab.leadingAccessory?.avatarViewModel?.endpoint?.innertubeCommand?.browseEndpoint?.browseId ||
+          '';
+        avatarUrl =
+          avatarUrl ||
+          firstCollab.leadingAccessory?.avatarViewModel?.image?.sources?.[0]?.url ||
+          '';
+      }
+      if (!author) {
+        author = stripBidi(owner.attributedTitle.content);
+      }
+    }
+    if (!avatarUrl) {
+      avatarUrl =
+        owner.avatarStack?.avatarStackViewModel?.avatars?.[0]?.avatarViewModel?.image?.sources?.[0]?.url || '';
+    }
+  }
+
+  const desc =
+    (secondary &&
+      ((secondary.attributedDescription && secondary.attributedDescription.content) ||
+        (secondary.description &&
+          secondary.description.runs &&
+          secondary.description.runs.map((r) => r.text).join('')))) ||
+    '';
+
+  return {
+    id: videoId,
+    title,
+    thumbnail: `/api/thumbnail?id=${videoId}`,
+    author,
+    authorUrl: browseId ? `/channel/${browseId}` : '',
+    authorAvatar: avatarUrl ? `/api/proxy-image?url=${encodeURIComponent(avatarUrl)}` : '',
+    subscribers,
+    views: parseInnerTubeViews(viewsText),
+    isLive,
+    ago,
+    desc
+  };
+}
+
 

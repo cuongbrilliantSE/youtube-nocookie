@@ -57,6 +57,7 @@
         if (!t) return true;
         if (id && t.toLowerCase() === `video ${String(id).toLowerCase()}`) return true;
         if (/^video\s+[a-z0-9_-]{11}$/i.test(t)) return true;
+        if (/^đang tải thông tin video/i.test(t)) return true;
         return false;
     }
 

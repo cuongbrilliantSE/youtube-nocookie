@@ -139,8 +139,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function fetchRelated(video) {
         if (D.relatedCache[video.id]) return D.relatedCache[video.id];
-        const q = videoAuthor(video) || video.title || 'video';
-        const list = (await runSearch(q)).filter(v => v.id !== video.id).slice(0, 5);
+        let list = [];
+        if (video.id) {
+            try {
+                const res = await fetch(`/api/related?id=${encodeURIComponent(video.id)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.success) {
+                        if (data.video) {
+                            const m = data.video;
+                            const updateObj = (obj) => {
+                                if (!obj || obj.id !== video.id) return;
+                                if (m.title) obj.title = m.title;
+                                if (m.author) { obj.author = m.author; obj.channel = m.author; }
+                                if (m.authorUrl) obj.authorUrl = m.authorUrl;
+                                if (m.views) obj.views = m.views;
+                                if (m.ago) obj.ago = m.ago;
+                                if (m.desc) obj.desc = m.desc;
+                            };
+                            updateObj(video);
+                            D.openTabs.forEach(updateObj);
+                            D.history.forEach(updateObj);
+                            try { localStorage.setItem('yt_embed_history', JSON.stringify(D.history)); } catch (_) {}
+                            if (D.active && D.activeTabId === video.id) render();
+                        }
+                        if (Array.isArray(data.videos)) {
+                            list = data.videos.filter(v => v.id !== video.id).slice(0, 5);
+                        }
+                    }
+                }
+            } catch (_) {}
+        }
+        if (list.length === 0) {
+            const q = videoAuthor(video) || video.title || 'video';
+            list = (await runSearch(q)).filter(v => v.id !== video.id).slice(0, 5);
+        }
         D.relatedCache[video.id] = list;
         registerVideos(list);
         return list;

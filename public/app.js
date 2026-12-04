@@ -950,8 +950,117 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function openWatchById(id) {
-        // Open with minimal info - full meta will load when/if they search
-        openWatch({ id, title: `Video ${id}`, author: '', thumbnail: `${API_BASE}/api/thumbnail?id=${id}` });
+        syncPersistedState();
+        const cached =
+            history.find(item => item && item.id === id && item.title && !/^Video\s+[a-zA-Z0-9_-]{11}$/.test(item.title)) ||
+            saved.find(item => item && item.id === id && item.title);
+        if (cached) {
+            openWatch({
+                id,
+                title: cached.title,
+                author: cached.author || cached.channel || '',
+                authorUrl: cached.authorUrl || '',
+                desc: cached.desc || '',
+                views: cached.views,
+                ago: cached.ago,
+                duration: cached.duration,
+                isLive: cached.isLive || false,
+                thumbnail: cached.thumbnail || `${API_BASE}/api/thumbnail?id=${id}`
+            });
+            return;
+        }
+        openWatch({
+            id,
+            title: 'Đang tải thông tin video...',
+            author: '',
+            thumbnail: `${API_BASE}/api/thumbnail?id=${id}`
+        });
+    }
+
+    function applyWatchMetadata(meta) {
+        if (!meta || !meta.id) return;
+
+        // Hydrate history & saved entries in place without incrementing watchCount
+        let historyChanged = false;
+        history = (history || []).map(item => {
+            if (!item || item.id !== meta.id) return item;
+            historyChanged = true;
+            const nextAuthor = meta.author || item.author || item.channel || '';
+            return {
+                ...item,
+                title: meta.title || item.title,
+                author: nextAuthor,
+                channel: nextAuthor,
+                authorUrl: meta.authorUrl || item.authorUrl || '',
+                views: meta.views || item.views || 0,
+                ago: meta.ago || item.ago || '',
+                desc: (meta.desc || item.desc || '').slice(0, 280),
+                isLive: Boolean(meta.isLive || item.isLive)
+            };
+        });
+        if (historyChanged) saveHistory();
+
+        let savedChanged = false;
+        saved = (saved || []).map(item => {
+            if (!item || item.id !== meta.id) return item;
+            savedChanged = true;
+            return {
+                ...item,
+                title: meta.title || item.title,
+                author: meta.author || item.author || '',
+                authorUrl: meta.authorUrl || item.authorUrl || '',
+                views: meta.views || item.views || 0,
+                ago: meta.ago || item.ago || '',
+                desc: meta.desc || item.desc || '',
+                isLive: Boolean(meta.isLive || item.isLive)
+            };
+        });
+        if (savedChanged) localStorage.setItem('hush_saved_v1', JSON.stringify(saved));
+
+        if (!currentVideo || currentVideo.id !== meta.id) return;
+
+        const merged = {
+            ...currentVideo,
+            title: meta.title || currentVideo.title,
+            author: meta.author || currentVideo.author || '',
+            authorUrl: meta.authorUrl || currentVideo.authorUrl || '',
+            views: meta.views || currentVideo.views || 0,
+            ago: meta.ago || currentVideo.ago || '',
+            desc: meta.desc || currentVideo.desc || '',
+            isLive: Boolean(meta.isLive || currentVideo.isLive)
+        };
+        currentVideo = merged;
+        if (miniVideoData && miniVideoData.id === meta.id) {
+            miniVideoData = merged;
+            miniPlayerTitle.textContent = merged.title || '';
+        }
+        sessionStorage.setItem('yt_nocookie_video', JSON.stringify(merged));
+
+        if (merged.title) videoTitle.textContent = merged.title;
+        channelName.textContent = merged.author || 'Không rõ kênh';
+
+        if (meta.subscribers) {
+            channelSubs.textContent = meta.subscribers;
+        } else if (merged.author) {
+            channelSubs.textContent = getDeterministicSubCount(merged.author);
+        }
+
+        if (meta.authorAvatar) {
+            const avatarSrc = meta.authorAvatar.startsWith('http') ? meta.authorAvatar : `${API_BASE}${meta.authorAvatar}`;
+            channelAvatar.textContent = '';
+            channelAvatar.style.backgroundImage = `url("${avatarSrc}")`;
+        } else if (merged.author && !channelAvatar.style.backgroundImage) {
+            channelAvatar.style.backgroundColor = getAvatarColor(merged.author);
+            channelAvatar.textContent = getInitials(merged.author);
+        }
+
+        const viewsText = merged.views
+            ? `${formatFullNumber(merged.views)}${merged.isLive ? ' người đang xem' : ' lượt xem'}`
+            : '';
+        descriptionStats.textContent = [viewsText, merged.ago].filter(Boolean).join(' · ');
+        if (merged.desc) {
+            descriptionText.textContent = cleanDescription(merged.desc) || 'Không có mô tả.';
+        }
     }
 
     function updateSaveBtnState() {
@@ -1001,8 +1110,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     const relRes = await fetch(`${API_BASE}/api/related?id=${encodeURIComponent(video.id)}&hl=${hl}&gl=${gl}`);
                     if (relRes.ok) {
                         const relData = await relRes.json();
-                        if (relData && relData.success && Array.isArray(relData.videos) && relData.videos.length > 0) {
-                            relatedVideos = relData.videos;
+                        if (relData && relData.success) {
+                            if (relData.video) {
+                                applyWatchMetadata(relData.video);
+                            }
+                            if (Array.isArray(relData.videos) && relData.videos.length > 0) {
+                                relatedVideos = relData.videos;
+                            }
                         }
                     }
                 } catch (_) {
@@ -1011,7 +1125,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (relatedVideos.length === 0) {
-                const q = encodeURIComponent(video.author || video.title || 'music');
+                const fallbackTitle = currentVideo && currentVideo.id === video.id ? currentVideo.title : video.title;
+                const fallbackAuthor = currentVideo && currentVideo.id === video.id ? currentVideo.author : video.author;
+                const q = encodeURIComponent(fallbackAuthor || fallbackTitle || 'music');
                 const res = await fetch(`${API_BASE}/api/search?q=${q}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}`);
                 const data = await res.json();
                 if (data && data.success && Array.isArray(data.videos)) {

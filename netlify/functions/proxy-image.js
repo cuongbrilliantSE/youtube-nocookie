@@ -18,7 +18,12 @@ const fetchWithTimeout = async (resource, options = {}) => {
 
 exports.handler = async function (event, context) {
   const url = event.queryStringParameters.url;
-  if (!url || (!url.startsWith('https://yt3.googleusercontent.com/') && !url.startsWith('https://lh3.googleusercontent.com/'))) {
+  if (
+    !url ||
+    (!url.startsWith('https://yt3.googleusercontent.com/') &&
+      !url.startsWith('https://lh3.googleusercontent.com/') &&
+      !url.startsWith('https://yt3.ggpht.com/'))
+  ) {
     return {
       statusCode: 400,
       headers: {
