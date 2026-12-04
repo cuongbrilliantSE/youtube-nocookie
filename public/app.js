@@ -19,6 +19,27 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentChannelName = '';
     let searchContinuationToken = '';
     let isLoadingMoreSearch = false;
+    let searchFilter = 'relevance';
+    let searchRequestToken = 0;
+    let searchAbortController = null;
+    let searchChannels = [];
+    let searchDidYouMeanText = '';
+    let recentSearches = [];
+    try { recentSearches = JSON.parse(localStorage.getItem('yeutube_search_history_v1')) || []; } catch (_) { recentSearches = []; }
+    let suggestItems = [];
+    let suggestActiveIdx = -1;
+    let suggestTimer = null;
+    let suggestAbortController = null;
+    const suggestCache = new Map();
+    const SEARCH_FILTERS = [
+        { id: 'relevance', label: 'Liên quan nhất' },
+        { id: 'latest', label: 'Mới nhất' },
+        { id: 'views', label: 'Nhiều lượt xem' },
+        { id: 'today', label: 'Hôm nay' },
+        { id: 'week', label: 'Tuần này' },
+        { id: 'long', label: 'Trên 20 phút' },
+        { id: 'live', label: 'Trực tiếp' }
+    ];
     let recVideos = [];
     let recBuffer = [];
     let recContinuations = [];
@@ -139,8 +160,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const sidebar = document.getElementById('sidebar');
     const drawerBackdrop = document.getElementById('drawerBackdrop');
     const hamburger = document.getElementById('hamburger');
+    const searchWrap = document.getElementById('searchWrap');
     const searchInput = document.getElementById('searchInput');
     const searchClear = document.getElementById('searchClear');
+    const searchSubmitBtn = document.getElementById('searchSubmitBtn');
+    const searchSuggestBox = document.getElementById('searchSuggestBox');
     const fileWarning = document.getElementById('fileWarning');
     const errorMsg = document.getElementById('errorMsg');
     const errorText = document.getElementById('errorText');
@@ -150,6 +174,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const homeHeading = document.getElementById('homeHeading');
     const homeRefreshBtn = document.getElementById('homeRefreshBtn');
     const recChipsBar = document.getElementById('recChipsBar');
+    const searchFiltersBar = document.getElementById('searchFiltersBar');
+    const searchDidYouMean = document.getElementById('searchDidYouMean');
+    const searchChannelsWrap = document.getElementById('searchChannelsWrap');
     const videoGrid = document.getElementById('videoGrid');
     const gridLoader = document.getElementById('gridLoader');
     const homeEmpty = document.getElementById('homeEmpty');
@@ -403,9 +430,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (query) {
                 if (homeRefreshBtn) homeRefreshBtn.style.display = 'none';
                 if (recChipsBar) recChipsBar.style.display = 'none';
+                renderSearchFilters();
+                renderSearchDidYouMean(searchDidYouMeanText);
+                renderSearchChannels(searchChannels);
                 renderVideoGrid(videoGrid, searchResults);
-                homeEmpty.style.display = 'none';
-                gridLoader.style.display = 'none';
+                homeEmpty.style.display = searchResults.length === 0 && !isSearching ? 'flex' : 'none';
+                gridLoader.style.display = isSearching ? 'flex' : 'none';
             } else {
                 showHomeDefault();
             }
@@ -437,22 +467,255 @@ document.addEventListener('DOMContentLoaded', () => {
         watchStartTime = null;
     });
 
-    // ── Search input ──
+    // ── Search input, Autocomplete & Recent Searches ──
+    function saveRecentSearch(term) {
+        const clean = (term || '').trim();
+        if (!clean || extractVideoId(clean)) return;
+        recentSearches = [clean, ...recentSearches.filter(s => s.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+        try { localStorage.setItem('yeutube_search_history_v1', JSON.stringify(recentSearches)); } catch (_) {}
+    }
+
+    function removeRecentSearch(term) {
+        recentSearches = recentSearches.filter(s => s !== term);
+        try { localStorage.setItem('yeutube_search_history_v1', JSON.stringify(recentSearches)); } catch (_) {}
+    }
+
+    function closeSuggestions() {
+        if (!searchSuggestBox) return;
+        searchSuggestBox.style.display = 'none';
+        searchInput.setAttribute('aria-expanded', 'false');
+        suggestActiveIdx = -1;
+    }
+
+    function renderSuggestions(items) {
+        if (!searchSuggestBox) return;
+        suggestItems = items || [];
+        suggestActiveIdx = -1;
+
+        if (suggestItems.length === 0) {
+            closeSuggestions();
+            return;
+        }
+
+        searchSuggestBox.innerHTML = '';
+        suggestItems.forEach((item, idx) => {
+            const row = document.createElement('div');
+            row.className = `search-suggest-item${item.type === 'direct' ? ' direct-link' : ''}`;
+            row.setAttribute('role', 'option');
+            row.dataset.index = String(idx);
+
+            const iconSvg = item.type === 'history'
+                ? '<svg class="suggest-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>'
+                : item.type === 'direct'
+                    ? '<svg class="suggest-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>'
+                    : '<svg class="suggest-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+
+            row.innerHTML = `${iconSvg}<span class="search-suggest-text">${escHtml(item.label || item.value)}</span>`;
+
+            if (item.type === 'history') {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'search-suggest-remove';
+                delBtn.title = 'Xóa khỏi lịch sử tìm kiếm';
+                delBtn.setAttribute('aria-label', 'Xóa');
+                delBtn.textContent = '×';
+                delBtn.addEventListener('mousedown', e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    removeRecentSearch(item.value);
+                    showSuggestionsFor(searchInput.value.trim());
+                });
+                row.appendChild(delBtn);
+            }
+
+            row.addEventListener('mousedown', e => {
+                e.preventDefault();
+                if (item.type === 'direct' && item.videoId) {
+                    closeSuggestions();
+                    openWatchById(item.videoId);
+                } else {
+                    submitSearchQuery(item.value);
+                }
+            });
+
+            searchSuggestBox.appendChild(row);
+        });
+
+        searchSuggestBox.style.display = 'block';
+        searchInput.setAttribute('aria-expanded', 'true');
+    }
+
+    function updateActiveSuggestionHighlight() {
+        if (!searchSuggestBox) return;
+        const rows = searchSuggestBox.querySelectorAll('.search-suggest-item');
+        rows.forEach((r, idx) => r.classList.toggle('active', idx === suggestActiveIdx));
+        if (suggestActiveIdx >= 0 && suggestItems[suggestActiveIdx]) {
+            const activeItem = suggestItems[suggestActiveIdx];
+            if (activeItem.type !== 'direct') {
+                searchInput.value = activeItem.value;
+                query = activeItem.value;
+                toggleSearchClear();
+            }
+        }
+    }
+
+    function showSuggestionsFor(rawVal) {
+        const val = (rawVal || '').trim();
+        if (suggestTimer) {
+            clearTimeout(suggestTimer);
+            suggestTimer = null;
+        }
+        if (suggestAbortController) {
+            suggestAbortController.abort();
+            suggestAbortController = null;
+        }
+
+        if (!val) {
+            const histItems = recentSearches.map(s => ({ type: 'history', value: s, label: s }));
+            renderSuggestions(histItems);
+            return;
+        }
+
+        const directId = extractVideoId(val);
+        if (directId) {
+            renderSuggestions([{
+                type: 'direct',
+                value: val,
+                videoId: directId,
+                label: `Mở trực tiếp video YouTube (${directId})`
+            }]);
+            return;
+        }
+
+        const lowerVal = val.toLowerCase();
+        const matchingHistory = recentSearches
+            .filter(s => s.toLowerCase().includes(lowerVal))
+            .slice(0, 3)
+            .map(s => ({ type: 'history', value: s, label: s }));
+
+        if (suggestCache.has(lowerVal)) {
+            const cached = suggestCache.get(lowerVal);
+            const combined = mergeHistoryAndSuggestions(matchingHistory, cached);
+            renderSuggestions(combined);
+            return;
+        }
+
+        if (matchingHistory.length > 0) {
+            renderSuggestions(matchingHistory);
+        }
+
+        suggestTimer = setTimeout(async () => {
+            try {
+                suggestAbortController = new AbortController();
+                const res = await fetch(`${API_BASE}/api/suggest?q=${encodeURIComponent(val)}&hl=vi&gl=VN`, {
+                    signal: suggestAbortController.signal
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (searchInput.value.trim() !== val) return;
+                const live = (data && data.success && Array.isArray(data.suggestions)) ? data.suggestions : [];
+                suggestCache.set(lowerVal, live);
+                if (suggestCache.size > 60) {
+                    const firstKey = suggestCache.keys().next().value;
+                    suggestCache.delete(firstKey);
+                }
+                const combined = mergeHistoryAndSuggestions(matchingHistory, live);
+                if (document.activeElement === searchInput) {
+                    renderSuggestions(combined);
+                }
+            } catch (_) {
+                // ignore aborted or failed suggest calls
+            }
+        }, 150);
+    }
+
+    function mergeHistoryAndSuggestions(historyItems, liveList) {
+        const seen = new Set(historyItems.map(h => h.value.toLowerCase()));
+        const out = [...historyItems];
+        for (const s of liveList || []) {
+            const key = s.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                out.push({ type: 'suggest', value: s, label: s });
+            }
+            if (out.length >= 8) break;
+        }
+        return out;
+    }
+
+    function submitSearchQuery(rawInput, { resetFilter = true } = {}) {
+        const q = (rawInput !== undefined ? rawInput : searchInput.value).trim();
+        if (!q) return;
+        closeSuggestions();
+        searchInput.value = q;
+        query = q;
+        toggleSearchClear();
+        currentChannelFilter = null;
+        if (resetFilter) searchFilter = 'relevance';
+        const directId = extractVideoId(q);
+        if (directId) {
+            openWatchById(directId);
+            return;
+        }
+        saveRecentSearch(q);
+        if (view !== 'home') switchView('home');
+        doSearch(q);
+    }
+
+    searchInput.addEventListener('focus', () => {
+        showSuggestionsFor(searchInput.value);
+    });
+
     searchInput.addEventListener('input', () => {
         query = searchInput.value.trim();
         toggleSearchClear();
         hideError();
+        showSuggestionsFor(query);
     });
 
     searchInput.addEventListener('keydown', e => {
-        if (e.key !== 'Enter' || !query) return;
-        currentChannelFilter = null;
-        if (view !== 'home') switchView('home');
-        const directId = extractVideoId(query);
-        if (directId) {
-            openWatchById(directId);
-        } else {
-            doSearch(query);
+        const isDropdownOpen = searchSuggestBox && searchSuggestBox.style.display === 'block' && suggestItems.length > 0;
+        if (e.key === 'ArrowDown' && isDropdownOpen) {
+            e.preventDefault();
+            suggestActiveIdx = (suggestActiveIdx + 1) % suggestItems.length;
+            updateActiveSuggestionHighlight();
+            return;
+        }
+        if (e.key === 'ArrowUp' && isDropdownOpen) {
+            e.preventDefault();
+            suggestActiveIdx = suggestActiveIdx <= 0 ? suggestItems.length - 1 : suggestActiveIdx - 1;
+            updateActiveSuggestionHighlight();
+            return;
+        }
+        if (e.key === 'Escape') {
+            closeSuggestions();
+            return;
+        }
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (isDropdownOpen && suggestActiveIdx >= 0 && suggestItems[suggestActiveIdx]) {
+                const chosen = suggestItems[suggestActiveIdx];
+                if (chosen.type === 'direct' && chosen.videoId) {
+                    closeSuggestions();
+                    openWatchById(chosen.videoId);
+                    return;
+                }
+                submitSearchQuery(chosen.value);
+                return;
+            }
+            submitSearchQuery(searchInput.value);
+        }
+    });
+
+    if (searchSubmitBtn) {
+        searchSubmitBtn.addEventListener('click', () => {
+            submitSearchQuery(searchInput.value);
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (searchWrap && !searchWrap.contains(e.target)) {
+            closeSuggestions();
         }
     });
 
@@ -460,6 +723,16 @@ document.addEventListener('DOMContentLoaded', () => {
         searchInput.value = '';
         query = '';
         currentChannelFilter = null;
+        searchFilter = 'relevance';
+        searchChannels = [];
+        searchDidYouMeanText = '';
+        searchRequestToken++;
+        if (searchAbortController) {
+            searchAbortController.abort();
+            searchAbortController = null;
+        }
+        isSearching = false;
+        closeSuggestions();
         toggleSearchClear();
         homeHeading.textContent = 'Dành cho bạn';
         showHomeDefault();
@@ -569,9 +842,100 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // ── Search API ──
+    // ── Search API & Search UI Helpers ──
+    function hideSearchExtras() {
+        if (searchFiltersBar) {
+            searchFiltersBar.style.display = 'none';
+            searchFiltersBar.innerHTML = '';
+        }
+        if (searchDidYouMean) {
+            searchDidYouMean.style.display = 'none';
+            searchDidYouMean.innerHTML = '';
+        }
+        if (searchChannelsWrap) {
+            searchChannelsWrap.style.display = 'none';
+            searchChannelsWrap.innerHTML = '';
+        }
+    }
+
+    function renderSearchFilters() {
+        if (!searchFiltersBar || !query || currentChannelFilter) {
+            if (searchFiltersBar) searchFiltersBar.style.display = 'none';
+            return;
+        }
+        searchFiltersBar.innerHTML = '';
+        SEARCH_FILTERS.forEach(f => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `rec-chip${searchFilter === f.id ? ' active' : ''}`;
+            btn.setAttribute('role', 'tab');
+            btn.setAttribute('aria-selected', searchFilter === f.id ? 'true' : 'false');
+            btn.textContent = f.label;
+            btn.addEventListener('click', () => {
+                if (searchFilter === f.id) return;
+                searchFilter = f.id;
+                renderSearchFilters();
+                doSearch(query);
+            });
+            searchFiltersBar.appendChild(btn);
+        });
+        searchFiltersBar.style.display = 'flex';
+    }
+
+    function renderSearchDidYouMean(corrected) {
+        if (!searchDidYouMean) return;
+        if (!corrected || corrected.toLowerCase() === query.toLowerCase()) {
+            searchDidYouMean.style.display = 'none';
+            searchDidYouMean.innerHTML = '';
+            return;
+        }
+        searchDidYouMean.innerHTML = `Ý bạn muốn tìm: <button type="button" id="didYouMeanBtn">${escHtml(corrected)}</button>?`;
+        const btn = searchDidYouMean.querySelector('#didYouMeanBtn');
+        if (btn) {
+            btn.addEventListener('click', () => {
+                submitSearchQuery(corrected, { resetFilter: false });
+            });
+        }
+        searchDidYouMean.style.display = 'block';
+    }
+
+    function renderSearchChannels(channels) {
+        if (!searchChannelsWrap) return;
+        if (!channels || channels.length === 0 || currentChannelFilter) {
+            searchChannelsWrap.style.display = 'none';
+            searchChannelsWrap.innerHTML = '';
+            return;
+        }
+        searchChannelsWrap.innerHTML = '';
+        channels.forEach(ch => {
+            const card = document.createElement('div');
+            card.className = 'search-channel-card';
+            const color = getAvatarColor(ch.title);
+            const initials = getInitials(ch.title);
+            const metaText = [ch.handle, ch.subscribers].filter(Boolean).join(' · ');
+            const avatarSrc = ch.avatar ? (ch.avatar.startsWith('http') ? ch.avatar : `${API_BASE}${ch.avatar}`) : '';
+
+            card.innerHTML = `
+                <div class="search-channel-avatar" style="background:${color}${avatarSrc ? `;background-image:url('${escHtml(avatarSrc)}')` : ''}">${avatarSrc ? '' : escHtml(initials)}</div>
+                <div class="search-channel-info">
+                    <div class="search-channel-name">${escHtml(ch.title)}</div>
+                    ${metaText ? `<div class="search-channel-meta">${escHtml(metaText)}</div>` : ''}
+                </div>
+                <span class="search-channel-cta">Xem kênh</span>
+            `;
+            card.addEventListener('click', () => openChannel(ch.url, ch.title));
+            searchChannelsWrap.appendChild(card);
+        });
+        searchChannelsWrap.style.display = 'flex';
+    }
+
     async function doSearch(q) {
-        if (isSearching) return;
+        const myToken = ++searchRequestToken;
+        if (searchAbortController) {
+            searchAbortController.abort();
+        }
+        searchAbortController = new AbortController();
+
         isSearching = true;
         recRequestToken++; // cancel any in-flight Home recommendation request
         isLoadingRecs = false;
@@ -580,9 +944,19 @@ document.addEventListener('DOMContentLoaded', () => {
             homeRefreshBtn.style.display = 'none';
         }
         if (recChipsBar) recChipsBar.style.display = 'none';
+
+        searchResults = [];
+        searchChannels = [];
+        searchDidYouMeanText = '';
+        searchContinuationToken = '';
+        renderSearchFilters();
+        if (searchDidYouMean) searchDidYouMean.style.display = 'none';
+        if (searchChannelsWrap) searchChannelsWrap.style.display = 'none';
+
         videoGrid.innerHTML = '';
         homeEmpty.style.display = 'none';
-        
+        homeHeading.textContent = currentChannelFilter ? `Kênh: ${currentChannelFilter}` : `Kết quả cho "${q}"`;
+
         const loaderText = gridLoader.querySelector('span');
         if (loaderText) loaderText.textContent = 'Đang tìm kiếm...';
         gridLoader.style.display = 'flex';
@@ -591,15 +965,31 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const gl = 'VN';
             const hl = 'vi';
-            const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}`);
+            const filterParam = !currentChannelFilter && searchFilter && searchFilter !== 'relevance'
+                ? `&filter=${encodeURIComponent(searchFilter)}`
+                : '';
+            const res = await fetch(
+                `${API_BASE}/api/search?q=${encodeURIComponent(q)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}${filterParam}`,
+                { signal: searchAbortController.signal }
+            );
             const data = await res.json();
+
+            if (myToken !== searchRequestToken) return;
+
             gridLoader.style.display = 'none';
             isSearching = false;
 
+            searchDidYouMeanText = data.didYouMean || '';
+            searchChannels = Array.isArray(data.channels) ? data.channels : [];
+            renderSearchDidYouMean(searchDidYouMeanText);
+            renderSearchChannels(searchChannels);
+
             if (!data.success || !data.videos || data.videos.length === 0) {
-                homeHeading.textContent = `Không tìm thấy video nào cho "${q}"`;
-                homeEmptyText.textContent = `Không tìm thấy video nào phù hợp với "${q}".`;
-                homeEmpty.style.display = 'flex';
+                if (searchChannels.length === 0) {
+                    homeHeading.textContent = `Không tìm thấy video nào cho "${q}"`;
+                    homeEmptyText.textContent = `Không tìm thấy video nào phù hợp với "${q}".`;
+                    homeEmpty.style.display = 'flex';
+                }
                 return;
             }
 
@@ -622,6 +1012,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             renderVideoGrid(videoGrid, searchResults);
         } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (myToken !== searchRequestToken) return;
             console.error(err);
             gridLoader.style.display = 'none';
             isSearching = false;
@@ -670,6 +1062,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function showHomeDefault(options = {}) {
         syncPersistedState();
+        hideSearchExtras();
         currentChannelFilter = null;
         homeHeading.textContent = 'Dành cho bạn';
 
@@ -1352,8 +1745,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function loadMoreSearchVideos() {
-        if (isLoadingMoreSearch || !searchContinuationToken) return;
+        if (isLoadingMoreSearch || isSearching || !searchContinuationToken) return;
         isLoadingMoreSearch = true;
+        const myToken = searchRequestToken;
 
         const loaderText = gridLoader.querySelector('span');
         if (loaderText) loaderText.textContent = 'Đang tải thêm video...';
@@ -1362,10 +1756,12 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await fetch(`${API_BASE}/api/search?token=${encodeURIComponent(searchContinuationToken)}`);
             const data = await res.json();
+            if (myToken !== searchRequestToken) return;
             gridLoader.style.display = 'none';
 
             if (data.success && data.videos && data.videos.length > 0) {
-                let newVideos = data.videos;
+                const existingIds = new Set(searchResults.map(v => v.id));
+                let newVideos = data.videos.filter(v => v && v.id && !existingIds.has(v.id));
                 if (currentChannelFilter) {
                     const target = currentChannelFilter.toLowerCase().trim();
                     newVideos = newVideos.filter(v => {

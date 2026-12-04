@@ -86,58 +86,181 @@ if (LIVE_RELOAD) {
 // Serve static files from the 'public' directory
 app.use(express.static(PUBLIC_DIR));
 
+const SEARCH_FILTER_PARAMS = {
+  relevance: '',
+  latest: 'CAISAhAB',
+  views: 'CAMSAhAB',
+  today: 'EgQIAhAB',
+  week: 'EgQIAxAB',
+  long: 'EgIYAg==',
+  live: 'EgJAAQ==',
+};
+
+function extractInnerTubeText(obj) {
+  if (!obj) return '';
+  if (typeof obj.simpleText === 'string') return obj.simpleText;
+  if (Array.isArray(obj.runs)) return obj.runs.map((r) => r.text || '').join('');
+  return '';
+}
+
+function parseSearchVideoRenderer(v) {
+  if (!v || !v.videoId) return null;
+  const videoId = v.videoId;
+  const title = extractInnerTubeText(v.title);
+  const duration = extractInnerTubeText(v.lengthText);
+  const viewsText = extractInnerTubeText(v.viewCountText);
+  const ago = extractInnerTubeText(v.publishedTimeText);
+  const desc = extractInnerTubeText(v.descriptionSnippet) ||
+    (Array.isArray(v.detailedMetadataSnippets) && v.detailedMetadataSnippets[0]
+      ? extractInnerTubeText(v.detailedMetadataSnippets[0].snippetText)
+      : '');
+  const ownerRun = v.ownerText && v.ownerText.runs && v.ownerText.runs[0];
+  const browseId =
+    ownerRun &&
+    ownerRun.navigationEndpoint &&
+    ownerRun.navigationEndpoint.browseEndpoint &&
+    ownerRun.navigationEndpoint.browseEndpoint.browseId;
+  const isLive = Boolean(
+    (v.badges && v.badges.some((b) => b.metadataBadgeRenderer && b.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')) ||
+    (!duration && /\u0111ang xem|watching/i.test(viewsText || ''))
+  );
+
+  return {
+    id: videoId,
+    title: title || '',
+    thumbnail: `/api/thumbnail?id=${videoId}`,
+    duration: duration || '',
+    isLive,
+    author: (ownerRun && ownerRun.text) || '',
+    authorUrl: browseId ? `/channel/${browseId}` : '',
+    views: parseInnerTubeViews(viewsText),
+    ago: ago || '',
+    desc: desc || '',
+  };
+}
+
+function parseSearchChannelRenderer(ch) {
+  if (!ch || !ch.channelId) return null;
+  const title = extractInnerTubeText(ch.title);
+  if (!title) return null;
+  const thumbs = ch.thumbnail && ch.thumbnail.thumbnails;
+  let avatarUrl = thumbs && thumbs.length ? thumbs[thumbs.length - 1].url : '';
+  if (avatarUrl && avatarUrl.startsWith('//')) {
+    avatarUrl = `https:${avatarUrl}`;
+  }
+  const subRaw = extractInnerTubeText(ch.subscriberCountText);
+  const vidRaw = extractInnerTubeText(ch.videoCountText);
+  let handle = '';
+  let subscribers = '';
+  for (const txt of [subRaw, vidRaw]) {
+    if (!txt) continue;
+    if (txt.trim().startsWith('@')) {
+      handle = txt.trim();
+    } else if (/ng\u01b0\u1eddi \u0111\u0103ng k\u00fd|subscriber/i.test(txt)) {
+      subscribers = txt.trim();
+    }
+  }
+
+  return {
+    id: ch.channelId,
+    title,
+    handle,
+    subscribers,
+    url: `/channel/${ch.channelId}`,
+    avatar: avatarUrl ? `/api/proxy-image?url=${encodeURIComponent(avatarUrl)}` : '',
+  };
+}
+
+function parseSearchContents(sections) {
+  const videos = [];
+  const channels = [];
+  const seenVideoIds = new Set();
+  const seenChannelIds = new Set();
+  let continuationToken = '';
+  let didYouMean = '';
+
+  for (const section of sections || []) {
+    if (
+      section.continuationItemRenderer &&
+      section.continuationItemRenderer.continuationEndpoint &&
+      section.continuationItemRenderer.continuationEndpoint.continuationCommand
+    ) {
+      continuationToken = section.continuationItemRenderer.continuationEndpoint.continuationCommand.token || '';
+      continue;
+    }
+
+    const items = section.itemSectionRenderer && section.itemSectionRenderer.contents;
+    if (!Array.isArray(items)) continue;
+
+    for (const item of items) {
+      if (item.videoRenderer) {
+        const parsed = parseSearchVideoRenderer(item.videoRenderer);
+        if (parsed && !seenVideoIds.has(parsed.id)) {
+          seenVideoIds.add(parsed.id);
+          videos.push(parsed);
+        }
+      } else if (item.channelRenderer && channels.length < 2) {
+        const parsedCh = parseSearchChannelRenderer(item.channelRenderer);
+        if (parsedCh && !seenChannelIds.has(parsedCh.id)) {
+          seenChannelIds.add(parsedCh.id);
+          channels.push(parsedCh);
+        }
+      } else if (item.didYouMeanRenderer && !didYouMean) {
+        didYouMean = extractInnerTubeText(item.didYouMeanRenderer.correctedQuery);
+      } else if (item.showingResultsForRenderer && !didYouMean) {
+        didYouMean = extractInnerTubeText(item.showingResultsForRenderer.correctedQuery);
+      }
+    }
+  }
+
+  return { videos, channels, didYouMean, continuationToken };
+}
+
+// Search autocomplete suggestions endpoint
+app.get('/api/suggest', async (req, res) => {
+  try {
+    const q = (req.query.q || '').trim();
+    if (!q) return res.json({ success: true, suggestions: [] });
+
+    const hl = req.query.hl === 'en' ? 'en' : 'vi';
+    const gl = req.query.gl === 'US' ? 'US' : 'VN';
+    const url = `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=${hl}&gl=${gl}&q=${encodeURIComponent(q)}`;
+    const response = await fetchWithTimeout(url, {
+      timeout: 3000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+    });
+    if (!response.ok) return res.json({ success: true, suggestions: [] });
+    const data = await response.json();
+    const suggestions = Array.isArray(data && data[1])
+      ? data[1].filter((s) => typeof s === 'string' && s.trim()).slice(0, 8)
+      : [];
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({ success: true, suggestions });
+  } catch (_) {
+    res.json({ success: true, suggestions: [] });
+  }
+});
+
 // Search API endpoint — uses YouTube's internal search endpoint
 app.get('/api/search', async (req, res) => {
   try {
     const token = req.query.token;
     if (token) {
       const data = await getSearchContinuationData(token);
-      const videos = [];
-      let nextToken = '';
-
-      if (data.onResponseReceivedCommands && data.onResponseReceivedCommands[0] && data.onResponseReceivedCommands[0].appendContinuationItemsAction) {
-        const continuationItems = data.onResponseReceivedCommands[0].appendContinuationItemsAction.continuationItems || [];
-        
-        let items = [];
-        if (continuationItems[0] && continuationItems[0].itemSectionRenderer) {
-          items = continuationItems[0].itemSectionRenderer.contents || [];
-        }
-
-        for (const item of items) {
-          if (item.videoRenderer) {
-            const v = item.videoRenderer;
-            const videoId = v.videoId;
-            const title = v.title && v.title.runs && v.title.runs[0] && v.title.runs[0].text;
-            const thumbnail = `/api/thumbnail?id=${videoId}`;
-            const duration = v.lengthText && (v.lengthText.simpleText || (v.lengthText.runs && v.lengthText.runs[0] && v.lengthText.runs[0].text));
-            const viewsText = v.viewCountText && (v.viewCountText.simpleText || (v.viewCountText.runs && v.viewCountText.runs[0] && v.viewCountText.runs[0].text));
-            const ago = v.publishedTimeText && (v.publishedTimeText.simpleText || (v.publishedTimeText.runs && v.publishedTimeText.runs[0] && v.publishedTimeText.runs[0].text));
-            const desc = v.descriptionSnippet && v.descriptionSnippet.runs && v.descriptionSnippet.runs.map(r => r.text).join('');
-
-            videos.push({
-              id: videoId,
-              title: title || '',
-              thumbnail,
-              duration: duration || '',
-              author: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].text || '',
-              authorUrl: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].navigationEndpoint && v.ownerText.runs[0].navigationEndpoint.browseEndpoint && v.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId ? `/channel/${v.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId}` : '',
-              views: parseInnerTubeViews(viewsText),
-              ago: ago || '',
-              desc: desc || ''
-            });
-          }
-        }
-
-        const contItem = continuationItems.find(i => i.continuationItemRenderer);
-        if (contItem && contItem.continuationItemRenderer.continuationEndpoint && contItem.continuationItemRenderer.continuationEndpoint.continuationCommand) {
-          nextToken = contItem.continuationItemRenderer.continuationEndpoint.continuationCommand.token || '';
-        }
-      }
+      const continuationItems =
+        (data.onResponseReceivedCommands &&
+          data.onResponseReceivedCommands[0] &&
+          data.onResponseReceivedCommands[0].appendContinuationItemsAction &&
+          data.onResponseReceivedCommands[0].appendContinuationItemsAction.continuationItems) ||
+        [];
+      const { videos, continuationToken } = parseSearchContents(continuationItems);
 
       return res.json({
         success: true,
         videos,
-        continuationToken: nextToken
+        continuationToken,
       });
     }
 
@@ -148,58 +271,22 @@ app.get('/api/search', async (req, res) => {
 
     const hl = req.query.hl || 'vi';
     const gl = req.query.gl || 'VN';
+    const filter = req.query.filter || 'relevance';
 
-    const data = await getSearchData(query, hl, gl);
-    const contents = data.contents && data.contents.twoColumnSearchResultsRenderer && data.contents.twoColumnSearchResultsRenderer.primaryContents && data.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer && data.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents;
+    const data = await getSearchData(query, hl, gl, filter);
+    const contents =
+      (data.contents &&
+        data.contents.twoColumnSearchResultsRenderer &&
+        data.contents.twoColumnSearchResultsRenderer.primaryContents &&
+        data.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer &&
+        data.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents) ||
+      [];
 
-    const videos = [];
-    let continuationToken = '';
-
-    if (contents) {
-      const firstSection = contents.find(s => s.itemSectionRenderer);
-      if (firstSection && firstSection.itemSectionRenderer.contents) {
-        const items = firstSection.itemSectionRenderer.contents;
-        for (const item of items) {
-          if (item.videoRenderer) {
-            const v = item.videoRenderer;
-            const videoId = v.videoId;
-            const title = v.title && (v.title.simpleText || (v.title.runs && v.title.runs.map(r => r.text).join('')));
-            const thumbnail = `/api/thumbnail?id=${videoId}`;
-            const duration = v.lengthText && (v.lengthText.simpleText || (v.lengthText.runs && v.lengthText.runs[0] && v.lengthText.runs[0].text));
-            const viewsText = v.viewCountText && (v.viewCountText.simpleText || (v.viewCountText.runs && v.viewCountText.runs.map(r => r.text).join('')));
-            const ago = v.publishedTimeText && (v.publishedTimeText.simpleText || (v.publishedTimeText.runs && v.publishedTimeText.runs[0] && v.publishedTimeText.runs[0].text));
-            const desc = v.descriptionSnippet && v.descriptionSnippet.runs && v.descriptionSnippet.runs.map(r => r.text).join('');
-            const isLive = Boolean(
-              (v.badges && v.badges.some(b => b.metadataBadgeRenderer && b.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')) ||
-              (!duration && /\u0111ang xem|watching/i.test(viewsText || ''))
-            );
-
-            videos.push({
-              id: videoId,
-              title: title || '',
-              thumbnail,
-              duration: duration || '',
-              isLive,
-              author: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].text || '',
-              authorUrl: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].navigationEndpoint && v.ownerText.runs[0].navigationEndpoint.browseEndpoint && v.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId ? `/channel/${v.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId}` : '',
-              views: parseInnerTubeViews(viewsText),
-              ago: ago || '',
-              desc: desc || ''
-            });
-          }
-        }
-      }
-
-      const contItem = contents.find(item => item.continuationItemRenderer);
-      if (contItem && contItem.continuationItemRenderer.continuationEndpoint && contItem.continuationItemRenderer.continuationEndpoint.continuationCommand) {
-        continuationToken = contItem.continuationItemRenderer.continuationEndpoint.continuationCommand.token || '';
-      }
-    }
+    const parsed = parseSearchContents(contents);
 
     res.json({
       success: true,
-      videos,
-      continuationToken
+      ...parsed,
     });
   } catch (error) {
     console.error('Search error:', error);
@@ -995,7 +1082,7 @@ async function getChannelContinuationData(token) {
   return res.json();
 }
 
-async function getSearchData(query, hl, gl) {
+async function getSearchData(query, hl, gl, filter) {
   const url = 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false';
   const body = {
     context: {
@@ -1011,6 +1098,11 @@ async function getSearchData(query, hl, gl) {
     },
     query
   };
+
+  const sp = SEARCH_FILTER_PARAMS[filter];
+  if (sp) {
+    body.params = sp;
+  }
 
   const res = await fetch(url, {
     method: 'POST',

@@ -68,10 +68,14 @@
                 <button class="hamburger" id="hamburger" aria-label="Mở menu điều hướng">
                     <span></span><span></span><span></span>
                 </button>
-                <div class="search-wrap">
+                <div class="search-wrap" id="searchWrap">
                     <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <input type="text" id="searchInput" placeholder="Tìm kiếm video YouTube hoặc dán link..." autocomplete="off">
-                    <button class="search-clear" id="searchClear" aria-label="Xóa tìm kiếm">&times;</button>
+                    <input type="text" id="searchInput" placeholder="Tìm kiếm video YouTube hoặc dán link..." autocomplete="off" aria-autocomplete="list" aria-controls="searchSuggestBox" aria-expanded="false">
+                    <button class="search-clear" id="searchClear" aria-label="Xóa tìm kiếm" type="button">&times;</button>
+                    <button class="search-submit-btn" id="searchSubmitBtn" aria-label="Tìm kiếm" type="button" title="Tìm kiếm">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    </button>
+                    <div class="search-suggest-box" id="searchSuggestBox" role="listbox" style="display:none"></div>
                 </div>
             </header>
 
@@ -90,6 +94,9 @@
                         </button>
                     </div>
                     <div class="rec-chips-bar" id="recChipsBar" style="display:none" role="tablist" aria-label="Chủ đề đề xuất"></div>
+                    <div class="rec-chips-bar" id="searchFiltersBar" style="display:none" role="tablist" aria-label="Bộ lọc tìm kiếm"></div>
+                    <div class="search-did-you-mean" id="searchDidYouMean" style="display:none"></div>
+                    <div class="search-channels-wrap" id="searchChannelsWrap" style="display:none"></div>
                     <div class="video-grid" id="videoGrid"></div>
                     <div class="grid-loader" id="gridLoader" style="display:none">
                         <div class="spinner"></div>

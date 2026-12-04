@@ -310,7 +310,7 @@ img { display: block; }
 .search-wrap input {
     width: 100%;
     height: 40px;
-    padding: 0 36px 0 36px;
+    padding: 0 74px 0 36px;
     border-radius: 20px;
     border: 1px solid var(--border);
     background: var(--surface);
@@ -334,13 +334,13 @@ img { display: block; }
 
 .search-clear {
     position: absolute;
-    right: 10px;
+    right: 40px;
     background: none;
     border: none;
     color: var(--textFaint);
     font-size: 18px;
     line-height: 1;
-    padding: 2px 4px;
+    padding: 2px 6px;
     display: none;
     align-items: center;
     justify-content: center;
@@ -349,6 +349,193 @@ img { display: block; }
 
 .search-clear.visible { display: flex; }
 .search-clear:hover { color: var(--text); }
+
+.search-submit-btn {
+    position: absolute;
+    right: 4px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--textSub);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--transition), color var(--transition);
+}
+
+.search-submit-btn:hover {
+    background: var(--surfaceHover);
+    color: var(--accent);
+}
+
+/* ──────── Search Autocomplete Dropdown ──────── */
+.search-suggest-box {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: var(--bgElevated);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.25);
+    z-index: 600;
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.search-suggest-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--transition);
+}
+
+.search-suggest-item:hover,
+.search-suggest-item.active {
+    background: var(--surfaceHover);
+}
+
+.search-suggest-item .suggest-icon {
+    color: var(--textFaint);
+    flex-shrink: 0;
+}
+
+.search-suggest-item.direct-link .suggest-icon {
+    color: var(--accent);
+}
+
+.search-suggest-text {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.search-suggest-remove {
+    background: none;
+    border: none;
+    color: var(--textFaint);
+    font-size: 15px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: color var(--transition), background var(--transition);
+}
+
+.search-suggest-remove:hover {
+    color: var(--text);
+    background: var(--accentSoft);
+}
+
+/* ──────── Search Did-You-Mean & Channel Match Cards ──────── */
+.search-did-you-mean {
+    margin-bottom: 16px;
+    font-size: 13.5px;
+    color: var(--textSub);
+}
+
+.search-did-you-mean button {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: underline;
+    padding: 0 2px;
+}
+
+.search-channels-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.search-channel-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    cursor: pointer;
+    min-width: 260px;
+    flex: 1 1 300px;
+    max-width: 480px;
+    transition: border-color var(--transition), background var(--transition), transform var(--transition);
+}
+
+.search-channel-card:hover {
+    border-color: var(--accent);
+    background: var(--surfaceHover);
+    transform: translateY(-1px);
+}
+
+.search-channel-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 700;
+    color: #14161a;
+    background-size: cover;
+    background-position: center;
+}
+
+.search-channel-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.search-channel-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.search-channel-meta {
+    font-size: 12px;
+    color: var(--textSub);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.search-channel-cta {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: rgba(63, 207, 192, 0.1);
+    border: 1px solid rgba(63, 207, 192, 0.3);
+    padding: 5px 11px;
+    border-radius: 14px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
 
 /* ──────── Custom Dropdowns (Region & Language) ──────── */
 .search-filters {

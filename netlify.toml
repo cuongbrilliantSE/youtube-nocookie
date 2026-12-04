@@ -41,3 +41,9 @@
   to = "/.netlify/functions/related"
   status = 200
 
+[[redirects]]
+  from = "/api/suggest"
+  to = "/.netlify/functions/suggest"
+  status = 200
+
+
