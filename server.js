@@ -336,6 +336,46 @@ app.get('/api/related', async (req, res) => {
   }
 });
 
+// Playlist API endpoint — uses InnerTube browse API (VL<listId>)
+app.get('/api/playlist', async (req, res) => {
+  try {
+    const hl = req.query.hl || 'vi';
+    const gl = req.query.gl || 'VN';
+    const token = req.query.token;
+
+    if (token) {
+      const data = await getBrowseData({ continuation: token }, hl, gl);
+      const items =
+        data?.onResponseReceivedActions?.[0]?.appendContinuationItemsAction?.continuationItems || [];
+      const parsed = parsePlaylistItems(items);
+      return res.json({ success: true, ...parsed });
+    }
+
+    const rawList = (req.query.list || req.query.id || '').trim();
+    if (!rawList || !/^[a-zA-Z0-9_-]{10,}$/.test(rawList)) {
+      return res.status(400).json({ error: 'Invalid or missing playlist ID' });
+    }
+
+    const listId = rawList.startsWith('VL') ? rawList.slice(2) : rawList;
+    const browseId = rawList.startsWith('VL') ? rawList : `VL${rawList}`;
+    const data = await getBrowseData({ browseId }, hl, gl);
+
+    const tabs = data?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
+    const sections = tabs[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+    const parsed = parsePlaylistItems(sections);
+    const playlist = parsePlaylistHeader(data, listId);
+
+    res.json({
+      success: true,
+      playlist,
+      ...parsed,
+    });
+  } catch (error) {
+    console.error('Playlist API error:', error);
+    res.status(500).json({ error: 'Failed to fetch playlist data' });
+  }
+});
+
 // HTML Entity decoder for Yahoo search results (supports Vietnamese characters)
 function decodeHtmlEntities(str) {
   if (!str) return '';
@@ -1447,5 +1487,283 @@ function parseWatchVideoInfo(data, videoId) {
     desc
   };
 }
+
+async function getBrowseData(payload, hl = 'vi', gl = 'VN') {
+  const url = 'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false';
+  const body = {
+    context: {
+      client: {
+        hl: hl === 'en' ? 'en' : 'vi',
+        gl: gl === 'US' ? 'US' : 'VN',
+        clientName: 'WEB',
+        clientVersion: '2.20260731.00.00',
+        osName: 'Windows',
+        osVersion: '10.0',
+        platform: 'DESKTOP',
+      },
+    },
+    ...payload,
+  };
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) throw new Error('Failed to fetch playlist from InnerTube');
+  return res.json();
+}
+
+function parseLockupPlaylistVideo(lv) {
+  if (!lv || (lv.contentType && lv.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO')) return null;
+  const videoId = lv.contentId;
+  if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
+
+  const metaVM = lv.metadata && lv.metadata.lockupMetadataViewModel;
+  const title = (metaVM && metaVM.title && metaVM.title.content) || '';
+  if (!title) return null;
+
+  let duration = '';
+  let isLive = false;
+  const overlays =
+    lv.contentImage &&
+    lv.contentImage.thumbnailViewModel &&
+    lv.contentImage.thumbnailViewModel.overlays;
+  if (overlays) {
+    const bottomOverlay = overlays.find((o) => o.thumbnailBottomOverlayViewModel);
+    const badges = bottomOverlay && bottomOverlay.thumbnailBottomOverlayViewModel.badges;
+    const badgeObj = badges && badges.find((b) => b.thumbnailBadgeViewModel);
+    if (badgeObj && badgeObj.thumbnailBadgeViewModel) {
+      const b = badgeObj.thumbnailBadgeViewModel;
+      if (
+        b.badgeStyle === 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE' ||
+        /tr\u1ef1c ti\u1ebfp|^live$/i.test((b.text || '').trim())
+      ) {
+        isLive = true;
+      } else {
+        duration = b.text || '';
+      }
+    }
+  }
+
+  let author = '';
+  let browseId = '';
+  let viewsText = '';
+  let ago = '';
+  const rows =
+    metaVM &&
+    metaVM.metadata &&
+    metaVM.metadata.contentMetadataViewModel &&
+    metaVM.metadata.contentMetadataViewModel.metadataRows;
+
+  if (rows && rows.length > 0) {
+    const authorPart = rows[0] && rows[0].metadataParts && rows[0].metadataParts[0];
+    if (authorPart && authorPart.text) {
+      author = authorPart.text.content || '';
+      browseId =
+        authorPart.text.commandRuns?.[0]?.onTap?.innertubeCommand?.browseEndpoint?.browseId || '';
+    }
+    const statRow = rows[1];
+    if (statRow && statRow.metadataParts) {
+      statRow.metadataParts.forEach((part, idx) => {
+        const rawText = (part.text && part.text.content) || '';
+        const a11y = part.accessibilityLabel || '';
+        const probe = `${rawText} ${a11y}`;
+        if (/tr\u01b0\u1edbc|ago/i.test(rawText)) {
+          ago = rawText;
+        } else if (
+          /l\u01b0\u1ee3t xem|\u0111ang xem|views|view|watching/i.test(probe) ||
+          (idx === 0 && /\d/.test(rawText))
+        ) {
+          viewsText = a11y || rawText;
+          if (/\u0111ang xem|watching/i.test(probe)) isLive = true;
+        } else if (!ago && rawText.trim()) {
+          ago = rawText;
+        }
+      });
+    }
+  }
+
+  if (!browseId) {
+    browseId =
+      metaVM?.image?.decoratedAvatarViewModel?.rendererContext?.commandContext?.onTap?.innertubeCommand
+        ?.browseEndpoint?.browseId || '';
+  }
+
+  return {
+    id: videoId,
+    title,
+    thumbnail: `/api/thumbnail?id=${videoId}`,
+    duration,
+    isLive,
+    author,
+    authorUrl: browseId ? `/channel/${browseId}` : '',
+    views: parseInnerTubeViews(viewsText),
+    ago,
+    desc: '',
+  };
+}
+
+function parsePlaylistVideoRenderer(v) {
+  if (!v || !v.videoId) return null;
+  const videoId = v.videoId;
+  const title = extractInnerTubeText(v.title);
+  const duration = extractInnerTubeText(v.lengthText);
+  const ownerRun = v.shortBylineText && v.shortBylineText.runs && v.shortBylineText.runs[0];
+  const browseId = ownerRun?.navigationEndpoint?.browseEndpoint?.browseId || '';
+  const infoText = extractInnerTubeText(v.videoInfo);
+  let viewsText = '';
+  let ago = '';
+  if (infoText) {
+    const parts = infoText.split('•').map((s) => s.trim());
+    viewsText = parts[0] || '';
+    ago = parts[1] || '';
+  }
+
+  return {
+    id: videoId,
+    title: title || '',
+    thumbnail: `/api/thumbnail?id=${videoId}`,
+    duration: duration || '',
+    isLive: false,
+    author: (ownerRun && ownerRun.text) || '',
+    authorUrl: browseId ? `/channel/${browseId}` : '',
+    views: parseInnerTubeViews(viewsText),
+    ago,
+    desc: '',
+  };
+}
+
+function extractBrowseContinuationToken(item) {
+  if (!item) return '';
+  if (item.continuationItemViewModel) {
+    return (
+      item.continuationItemViewModel.continuationCommand?.innertubeCommand?.continuationCommand?.token || ''
+    );
+  }
+  if (item.continuationItemRenderer) {
+    return item.continuationItemRenderer.continuationEndpoint?.continuationCommand?.token || '';
+  }
+  return '';
+}
+
+function parsePlaylistItems(items) {
+  const videos = [];
+  const seen = new Set();
+  let continuationToken = '';
+
+  for (const item of items || []) {
+    const token = extractBrowseContinuationToken(item);
+    if (token) {
+      continuationToken = token;
+      continue;
+    }
+
+    if (item.itemSectionRenderer && Array.isArray(item.itemSectionRenderer.contents)) {
+      const sub = parsePlaylistItems(item.itemSectionRenderer.contents);
+      for (const v of sub.videos) {
+        if (!seen.has(v.id)) {
+          seen.add(v.id);
+          videos.push(v);
+        }
+      }
+      if (sub.continuationToken) continuationToken = sub.continuationToken;
+      continue;
+    }
+
+    if (item.playlistVideoListRenderer && Array.isArray(item.playlistVideoListRenderer.contents)) {
+      const sub = parsePlaylistItems(item.playlistVideoListRenderer.contents);
+      for (const v of sub.videos) {
+        if (!seen.has(v.id)) {
+          seen.add(v.id);
+          videos.push(v);
+        }
+      }
+      if (sub.continuationToken) continuationToken = sub.continuationToken;
+      continue;
+    }
+
+    let parsed = null;
+    if (item.lockupViewModel) {
+      parsed = parseLockupPlaylistVideo(item.lockupViewModel);
+    } else if (item.playlistVideoRenderer) {
+      parsed = parsePlaylistVideoRenderer(item.playlistVideoRenderer);
+    }
+
+    if (parsed && !seen.has(parsed.id)) {
+      seen.add(parsed.id);
+      videos.push(parsed);
+    }
+  }
+
+  return { videos, continuationToken };
+}
+
+function parsePlaylistHeader(data, listId) {
+  let title = '';
+  let author = '';
+  let authorBrowseId = '';
+  let authorAvatar = '';
+  let videoCountText = '';
+  let viewCountText = '';
+
+  const pageVM = data?.header?.pageHeaderRenderer?.content?.pageHeaderViewModel;
+  if (pageVM) {
+    title = pageVM.title?.dynamicTextViewModel?.text?.content || '';
+    const rows = pageVM.metadata?.contentMetadataViewModel?.metadataRows || [];
+    for (const row of rows) {
+      for (const part of row.metadataParts || []) {
+        if (part.avatarStack?.avatarStackViewModel) {
+          const stack = part.avatarStack.avatarStackViewModel;
+          const rawAuthor = stack.text?.content || '';
+          author = rawAuthor.replace(/^c\u1ee7a\s+/i, '').replace(/^by\s+/i, '').trim();
+          authorBrowseId =
+            stack.text?.commandRuns?.[0]?.onTap?.innertubeCommand?.browseEndpoint?.browseId ||
+            stack.rendererContext?.commandContext?.onTap?.innertubeCommand?.browseEndpoint?.browseId ||
+            '';
+          authorAvatar = stack.avatars?.[0]?.avatarViewModel?.image?.sources?.[0]?.url || '';
+        } else if (part.text?.content) {
+          const txt = part.text.content.trim();
+          if (/video/i.test(txt)) {
+            videoCountText = txt;
+          } else if (/l\u01b0\u1ee3t xem|view/i.test(txt)) {
+            viewCountText = txt;
+          }
+        }
+      }
+    }
+  }
+
+  const plHeader = data?.header?.playlistHeaderRenderer;
+  if (plHeader) {
+    if (!title) title = extractInnerTubeText(plHeader.title);
+    if (!author) author = extractInnerTubeText(plHeader.ownerText);
+    if (!authorBrowseId) {
+      authorBrowseId = plHeader.ownerEndpoint?.browseEndpoint?.browseId || '';
+    }
+    if (!videoCountText) videoCountText = extractInnerTubeText(plHeader.numVideosText);
+    if (!viewCountText) videoCountText = extractInnerTubeText(plHeader.viewCountText);
+  }
+
+  const meta = data?.metadata?.playlistMetadataRenderer;
+  if (meta && !title) {
+    title = meta.title || '';
+  }
+
+  return {
+    id: listId,
+    title: title || `Danh s\u00e1ch ph\u00e1t ${listId}`,
+    author,
+    authorUrl: authorBrowseId ? `/channel/${authorBrowseId}` : '',
+    authorAvatar: authorAvatar ? `/api/proxy-image?url=${encodeURIComponent(authorAvatar)}` : '',
+    videoCountText,
+    viewCountText,
+  };
+}
+
 
 

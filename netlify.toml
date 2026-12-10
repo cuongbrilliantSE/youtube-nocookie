@@ -46,4 +46,10 @@
   to = "/.netlify/functions/suggest"
   status = 200
 
+[[redirects]]
+  from = "/api/playlist"
+  to = "/.netlify/functions/playlist"
+  status = 200
+
+
 

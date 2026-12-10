@@ -290,6 +290,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (navigator.clipboard) navigator.clipboard.writeText(url).then(done).catch(() => {});
     }
 
+    function extractPlaylistId(input) {
+        if (!input) return null;
+        input = input.trim();
+        const urlMatch = input.match(/(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s]*[?&]list=([a-zA-Z0-9_-]{10,})/i);
+        if (urlMatch) return urlMatch[1];
+        if (/^(?:PL|UU|OL|RD|FL|LL|VL)[a-zA-Z0-9_-]{10,}$/.test(input)) {
+            return input.startsWith('VL') ? input.slice(2) : input;
+        }
+        return null;
+    }
+
     function onSearchInputChange(e) {
         D.query = e.target.value;
         clearTimeout(searchDebounce);
@@ -298,7 +309,23 @@ document.addEventListener('DOMContentLoaded', () => {
             updateSearchResultsOnly();
             return;
         }
-        const directId = extractVideoId(D.query.trim());
+        const trimmed = D.query.trim();
+        const directId = extractVideoId(trimmed);
+        const playlistId = extractPlaylistId(trimmed);
+        if (playlistId && !directId) {
+            searchDebounce = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/playlist?list=${encodeURIComponent(playlistId)}`);
+                    const data = await res.json();
+                    if (D.query.trim() !== trimmed) return;
+                    const list = (data && data.success && Array.isArray(data.videos)) ? data.videos : [];
+                    D.searchResults = list;
+                    registerVideos(list);
+                    updateSearchResultsOnly();
+                } catch (_) {}
+            }, 150);
+            return;
+        }
         if (directId) {
             D.query = '';
             D.searchResults = [];

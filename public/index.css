@@ -1677,3 +1677,100 @@ img { display: block; }
     color: var(--textSub);
     margin-top: 4px;
 }
+
+/* ──────── Playlist View & Queue ──────── */
+.playlist-header-card {
+    background: var(--bgElevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 22px 24px;
+    margin-top: 14px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.playlist-header-main {
+    flex: 1;
+    min-width: 220px;
+}
+
+.playlist-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+    margin-bottom: 6px;
+}
+
+.playlist-title {
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.3;
+}
+
+.playlist-meta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--textSub);
+}
+
+.playlist-author {
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.playlist-author:hover {
+    text-decoration: underline;
+    color: var(--accent);
+}
+
+.playlist-play-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 20px;
+    border-radius: 20px;
+    border: none;
+    background: var(--accent);
+    color: var(--accentText);
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: opacity var(--transition), transform var(--transition);
+}
+
+.playlist-play-all-btn:hover {
+    opacity: 0.92;
+    transform: translateY(-1px);
+}
+
+.suggested-item.playlist-active {
+    background: var(--accentSoft);
+    border: 1px solid rgba(63, 207, 192, 0.35);
+}
+
+.suggested-index {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--textFaint);
+    min-width: 18px;
+    text-align: center;
+    align-self: center;
+}
+
+.suggested-item.playlist-active .suggested-index {
+    color: var(--accent);
+}
+

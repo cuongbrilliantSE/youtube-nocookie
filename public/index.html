@@ -189,6 +189,39 @@
                 </div>
             </section>
 
+            <!-- ── View: Playlist ── -->
+            <section class="view" id="view-playlist" style="display:none">
+                <div class="content-area">
+                    <button class="back-btn" id="playlistBackBtn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        Quay lại
+                    </button>
+
+                    <div class="playlist-header-card" id="playlistHeaderCard">
+                        <div class="playlist-header-main">
+                            <div class="playlist-kicker">Danh sách phát YouTube</div>
+                            <h1 class="playlist-title" id="playlistTitle">Đang tải danh sách phát...</h1>
+                            <div class="playlist-meta-row">
+                                <span class="playlist-author" id="playlistAuthor"></span>
+                                <span class="playlist-stats" id="playlistStats"></span>
+                            </div>
+                        </div>
+                        <div class="playlist-header-actions">
+                            <button class="playlist-play-all-btn" id="playlistPlayAllBtn" type="button" style="display:none">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                                Phát tất cả
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="video-grid" id="playlistGrid"></div>
+                    <div class="grid-loader" id="playlistLoader" style="display:none">
+                        <div class="spinner"></div>
+                        <span>Đang tải danh sách phát...</span>
+                    </div>
+                </div>
+            </section>
+
             <!-- ── View: Saved ── -->
             <section class="view" id="view-saved" style="display:none">
                 <div class="content-area">

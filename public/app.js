@@ -17,6 +17,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let isLoadingMoreChannel = false;
     let currentChannelId = '';
     let currentChannelName = '';
+    let currentPlaylistId = '';
+    let currentPlaylistMeta = null;
+    let playlistVideos = [];
+    let playlistContinuationToken = '';
+    let isLoadingMorePlaylist = false;
+    let activePlaylistContext = null; // { id, title, videos: [] } when watching from a playlist
     let searchContinuationToken = '';
     let isLoadingMoreSearch = false;
     let searchFilter = 'relevance';
@@ -156,6 +162,19 @@ document.addEventListener('DOMContentLoaded', () => {
         return null;
     }
 
+    function extractPlaylistId(input) {
+        if (!input) return null;
+        input = input.trim();
+        // Full URLs containing ?list=... or &list=...
+        const urlMatch = input.match(/(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/[^\s]*[?&]list=([a-zA-Z0-9_-]{10,})/i);
+        if (urlMatch) return urlMatch[1];
+        // Standalone playlist IDs (PL..., OLAK5uy_..., UU..., RD..., FL..., LL...)
+        if (/^(?:PL|UU|OL|RD|FL|LL|VL)[a-zA-Z0-9_-]{10,}$/.test(input)) {
+            return input.startsWith('VL') ? input.slice(2) : input;
+        }
+        return null;
+    }
+
     // ── DOM refs ──
     const htmlEl = document.documentElement;
     const sidebar = document.getElementById('sidebar');
@@ -205,6 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const copyBtn = document.getElementById('copyBtn');
     const copyBtnText = document.getElementById('copyBtnText');
     const suggestedList = document.getElementById('suggestedList');
+    const suggestedHeading = document.querySelector('#suggestedCol .suggested-heading');
     const backBtn = document.getElementById('backBtn');
 
     // Channel view
@@ -216,6 +236,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const channelProfileSubs = document.getElementById('channelProfileSubs');
     const channelGrid = document.getElementById('channelGrid');
     const channelLoader = document.getElementById('channelLoader');
+
+    // Playlist view
+    const playlistBackBtn = document.getElementById('playlistBackBtn');
+    const playlistTitle = document.getElementById('playlistTitle');
+    const playlistAuthor = document.getElementById('playlistAuthor');
+    const playlistStats = document.getElementById('playlistStats');
+    const playlistPlayAllBtn = document.getElementById('playlistPlayAllBtn');
+    const playlistGrid = document.getElementById('playlistGrid');
+    const playlistLoader = document.getElementById('playlistLoader');
 
     // Saved view
     const savedGrid = document.getElementById('savedGrid');
@@ -302,6 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const savedView = sessionStorage.getItem('yt_nocookie_view');
     const savedChannelId = sessionStorage.getItem('yt_nocookie_channel_id');
     const savedChannelName = sessionStorage.getItem('yt_nocookie_channel_name');
+    const savedPlaylistId = sessionStorage.getItem('yt_nocookie_playlist_id');
     if (savedView === 'watch' && savedVideoStr) {
         try {
             const savedVideo = JSON.parse(savedVideoStr);
@@ -311,6 +341,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     } else if (savedView === 'channel' && savedChannelId) {
         openChannel(savedChannelId, savedChannelName || 'Kênh');
+    } else if (savedView === 'playlist' && savedPlaylistId) {
+        openPlaylist(savedPlaylistId);
     } else if (savedView && savedView !== 'watch') {
         switchView(savedView);
     } else {
@@ -572,10 +604,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             row.addEventListener('mousedown', e => {
                 e.preventDefault();
-                if (item.type === 'direct' && item.videoId) {
+                if (item.type === 'direct' && item.playlistId && !item.videoId) {
                     closeSuggestions();
                     searchInput.blur();
-                    openWatchById(item.videoId);
+                    openPlaylist(item.playlistId);
+                } else if (item.type === 'direct' && item.videoId) {
+                    closeSuggestions();
+                    searchInput.blur();
+                    openWatchById(item.videoId, item.playlistId ? { playlistId: item.playlistId } : {});
                 } else {
                     submitSearchQuery(item.value);
                 }
@@ -621,12 +657,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const directId = extractVideoId(val);
+        const playlistId = extractPlaylistId(val);
+        if (playlistId && !directId) {
+            renderSuggestions([{
+                type: 'direct',
+                value: val,
+                playlistId,
+                label: `Mở danh sách phát YouTube (${playlistId})`
+            }]);
+            return;
+        }
         if (directId) {
             renderSuggestions([{
                 type: 'direct',
                 value: val,
                 videoId: directId,
-                label: `Mở trực tiếp video YouTube (${directId})`
+                playlistId: playlistId || '',
+                label: playlistId
+                    ? `Mở video & danh sách phát (${directId})`
+                    : `Mở trực tiếp video YouTube (${directId})`
             }]);
             return;
         }
@@ -699,8 +748,13 @@ document.addEventListener('DOMContentLoaded', () => {
         currentChannelFilter = null;
         if (resetFilter) searchFilter = 'relevance';
         const directId = extractVideoId(q);
+        const playlistId = extractPlaylistId(q);
+        if (playlistId && !directId) {
+            openPlaylist(playlistId);
+            return;
+        }
         if (directId) {
-            openWatchById(directId);
+            openWatchById(directId, playlistId ? { playlistId } : {});
             return;
         }
         saveRecentSearch(q);
@@ -745,9 +799,16 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             if (isDropdownOpen && suggestActiveIdx >= 0 && suggestItems[suggestActiveIdx]) {
                 const chosen = suggestItems[suggestActiveIdx];
+                if (chosen.type === 'direct' && chosen.playlistId && !chosen.videoId) {
+                    closeSuggestions();
+                    searchInput.blur();
+                    openPlaylist(chosen.playlistId);
+                    return;
+                }
                 if (chosen.type === 'direct' && chosen.videoId) {
                     closeSuggestions();
-                    openWatchById(chosen.videoId);
+                    searchInput.blur();
+                    openWatchById(chosen.videoId, chosen.playlistId ? { playlistId: chosen.playlistId } : {});
                     return;
                 }
                 submitSearchQuery(chosen.value);
@@ -889,6 +950,142 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('loadChannelData error:', e);
             channelLoader.style.display = 'none';
             showError('Đã xảy ra lỗi khi tải dữ liệu kênh.');
+        }
+    }
+
+    // ── Playlist View ──
+    if (playlistBackBtn) {
+        playlistBackBtn.addEventListener('click', () => {
+            switchView('home');
+        });
+    }
+
+    if (playlistPlayAllBtn) {
+        playlistPlayAllBtn.addEventListener('click', () => {
+            if (!playlistVideos || playlistVideos.length === 0) return;
+            const ctx = {
+                id: currentPlaylistId,
+                title: (currentPlaylistMeta && currentPlaylistMeta.title) || 'Danh sách phát',
+                videos: playlistVideos
+            };
+            openWatch(playlistVideos[0], { playlistContext: ctx });
+        });
+    }
+
+    function openPlaylist(listId) {
+        if (!listId) return;
+        currentPlaylistId = listId;
+        sessionStorage.setItem('yt_nocookie_playlist_id', listId);
+        switchView('playlist');
+        loadPlaylistData(listId);
+    }
+
+    async function loadPlaylistData(listId) {
+        if (!playlistGrid) return;
+        playlistGrid.innerHTML = '';
+        playlistVideos = [];
+        playlistContinuationToken = '';
+        isLoadingMorePlaylist = false;
+        currentPlaylistMeta = null;
+        if (playlistTitle) playlistTitle.textContent = 'Đang tải danh sách phát...';
+        if (playlistAuthor) playlistAuthor.textContent = '';
+        if (playlistStats) playlistStats.textContent = '';
+        if (playlistPlayAllBtn) playlistPlayAllBtn.style.display = 'none';
+        if (playlistLoader) playlistLoader.style.display = 'flex';
+        hideError();
+
+        try {
+            const res = await fetch(`${API_BASE}/api/playlist?list=${encodeURIComponent(listId)}&hl=vi&gl=VN`);
+            const data = await res.json();
+            if (playlistLoader) playlistLoader.style.display = 'none';
+
+            if (!data.success || !data.playlist) {
+                if (playlistTitle) playlistTitle.textContent = 'Không thể tải danh sách phát';
+                showError('Không thể tải danh sách phát YouTube này.');
+                return;
+            }
+
+            const pl = data.playlist;
+            currentPlaylistMeta = pl;
+            if (playlistTitle) playlistTitle.textContent = pl.title || `Danh sách phát ${listId}`;
+            if (playlistAuthor) {
+                playlistAuthor.textContent = pl.author || '';
+                playlistAuthor.onclick = () => {
+                    if (pl.author) openChannel(pl.authorUrl, pl.author);
+                };
+            }
+            if (playlistStats) {
+                playlistStats.textContent = [pl.videoCountText, pl.viewCountText].filter(Boolean).join(' · ');
+            }
+
+            playlistVideos = Array.isArray(data.videos) ? data.videos : [];
+            playlistContinuationToken = data.continuationToken || '';
+
+            if (playlistVideos.length > 0) {
+                if (playlistPlayAllBtn) playlistPlayAllBtn.style.display = 'inline-flex';
+                playlistVideos.forEach(video => {
+                    const card = createVideoCard(video);
+                    card.addEventListener('click', (e) => {
+                        if (e.target.closest('.card-bookmark-btn') || e.target.closest('.card-channel') || e.target.closest('.card-avatar')) return;
+                        e.stopImmediatePropagation();
+                        openWatch(video, {
+                            playlistContext: {
+                                id: currentPlaylistId,
+                                title: pl.title || 'Danh sách phát',
+                                videos: playlistVideos
+                            }
+                        });
+                    }, true);
+                    playlistGrid.appendChild(card);
+                });
+            } else {
+                playlistGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: var(--textFaint); padding: 40px 0;">Danh sách phát này chưa có video nào hoặc đang ở chế độ riêng tư.</p>';
+            }
+        } catch (err) {
+            console.error('loadPlaylistData error:', err);
+            if (playlistLoader) playlistLoader.style.display = 'none';
+            showError('Đã xảy ra lỗi khi tải danh sách phát.');
+        }
+    }
+
+    async function loadMorePlaylistVideos() {
+        if (isLoadingMorePlaylist || !playlistContinuationToken) return;
+        isLoadingMorePlaylist = true;
+        if (playlistLoader) playlistLoader.style.display = 'flex';
+
+        try {
+            const res = await fetch(`${API_BASE}/api/playlist?token=${encodeURIComponent(playlistContinuationToken)}`);
+            const data = await res.json();
+            if (playlistLoader) playlistLoader.style.display = 'none';
+
+            if (data.success && Array.isArray(data.videos) && data.videos.length > 0) {
+                const existingIds = new Set(playlistVideos.map(v => v.id));
+                const newVideos = data.videos.filter(v => v && v.id && !existingIds.has(v.id));
+                newVideos.forEach(video => {
+                    playlistVideos.push(video);
+                    const card = createVideoCard(video);
+                    card.addEventListener('click', (e) => {
+                        if (e.target.closest('.card-bookmark-btn') || e.target.closest('.card-channel') || e.target.closest('.card-avatar')) return;
+                        e.stopImmediatePropagation();
+                        openWatch(video, {
+                            playlistContext: {
+                                id: currentPlaylistId,
+                                title: (currentPlaylistMeta && currentPlaylistMeta.title) || 'Danh sách phát',
+                                videos: playlistVideos
+                            }
+                        });
+                    }, true);
+                    playlistGrid.appendChild(card);
+                });
+                playlistContinuationToken = data.continuationToken || '';
+            } else {
+                playlistContinuationToken = '';
+            }
+        } catch (err) {
+            console.error('loadMorePlaylistVideos error:', err);
+            if (playlistLoader) playlistLoader.style.display = 'none';
+        } finally {
+            isLoadingMorePlaylist = false;
         }
     }
 
@@ -1314,6 +1511,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Watch View ──
     function openWatch(video, options = {}) {
         flushActiveWatchDuration();
+        if (options.playlistContext) {
+            activePlaylistContext = options.playlistContext;
+        } else if (!options.keepPlaylist) {
+            activePlaylistContext = null;
+        }
         currentVideo = video;
         miniVideoData = video;
         sessionStorage.setItem('yt_nocookie_video', JSON.stringify(video));
@@ -1388,12 +1590,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function playNextSuggested() {
+        if (activePlaylistContext && Array.isArray(activePlaylistContext.videos) && activePlaylistContext.videos.length > 0 && currentVideo) {
+            const idx = activePlaylistContext.videos.findIndex(v => v.id === currentVideo.id);
+            if (idx >= 0 && idx + 1 < activePlaylistContext.videos.length) {
+                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true });
+                return;
+            }
+        }
         if (!currentSuggested.length) return;
         openWatch(currentSuggested[0]);
     }
 
-    function openWatchById(id) {
+    function openWatchById(id, opts = {}) {
         syncPersistedState();
+        const playlistOpt = opts.playlistId ? { playlistContext: { id: opts.playlistId, title: 'Danh sách phát', videos: [] } } : {};
         const cached =
             history.find(item => item && item.id === id && item.title && !/^Video\s+[a-zA-Z0-9_-]{11}$/.test(item.title)) ||
             saved.find(item => item && item.id === id && item.title);
@@ -1409,7 +1619,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 duration: cached.duration,
                 isLive: cached.isLive || false,
                 thumbnail: cached.thumbnail || `${API_BASE}/api/thumbnail?id=${id}`
-            });
+            }, playlistOpt);
             return;
         }
         openWatch({
@@ -1417,7 +1627,7 @@ document.addEventListener('DOMContentLoaded', () => {
             title: 'Đang tải thông tin video...',
             author: '',
             thumbnail: `${API_BASE}/api/thumbnail?id=${id}`
-        });
+        }, playlistOpt);
     }
 
     function applyWatchMetadata(meta) {
@@ -1540,9 +1750,57 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    function renderPlaylistQueue(video) {
+        if (!activePlaylistContext || !Array.isArray(activePlaylistContext.videos) || activePlaylistContext.videos.length === 0) {
+            return false;
+        }
+        if (suggestedHeading) {
+            suggestedHeading.textContent = activePlaylistContext.title || 'Danh sách phát';
+        }
+        suggestedList.innerHTML = '';
+        activePlaylistContext.videos.forEach((v, idx) => {
+            const item = createSuggestedItem(v);
+            if (v.id === video.id) {
+                item.classList.add('playlist-active');
+            }
+            const idxBadge = document.createElement('span');
+            idxBadge.className = 'suggested-index';
+            idxBadge.textContent = v.id === video.id ? '▶' : String(idx + 1);
+            item.insertBefore(idxBadge, item.firstChild);
+            item.addEventListener('click', (e) => {
+                e.stopImmediatePropagation();
+                openWatch(v, { keepPlaylist: true });
+            }, true);
+            suggestedList.appendChild(item);
+        });
+        const curIdx = activePlaylistContext.videos.findIndex(v => v.id === video.id);
+        currentSuggested = curIdx >= 0
+            ? activePlaylistContext.videos.slice(curIdx + 1)
+            : activePlaylistContext.videos.filter(v => v.id !== video.id);
+        return true;
+    }
+
     async function loadSuggested(video) {
         suggestedList.innerHTML = '<div class="suggested-loader"><div class="spinner small"></div></div>';
         currentSuggested = [];
+        if (suggestedHeading) suggestedHeading.textContent = 'Video liên quan';
+
+        // If watching from a playlist whose items aren't loaded yet (e.g. watch?v=...&list=...), fetch playlist items
+        if (activePlaylistContext && activePlaylistContext.id && activePlaylistContext.videos.length === 0) {
+            try {
+                const plRes = await fetch(`${API_BASE}/api/playlist?list=${encodeURIComponent(activePlaylistContext.id)}&hl=vi&gl=VN`);
+                if (plRes.ok) {
+                    const plData = await plRes.json();
+                    if (plData && plData.success && Array.isArray(plData.videos) && plData.videos.length > 0) {
+                        activePlaylistContext.title = (plData.playlist && plData.playlist.title) || activePlaylistContext.title;
+                        activePlaylistContext.videos = plData.videos;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        const hasPlaylistQueue = renderPlaylistQueue(video);
+
         try {
             const gl = 'VN';
             const hl = 'vi';
@@ -1567,6 +1825,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+            if (hasPlaylistQueue) return;
+
             if (relatedVideos.length === 0) {
                 const fallbackTitle = currentVideo && currentVideo.id === video.id ? currentVideo.title : video.title;
                 const fallbackAuthor = currentVideo && currentVideo.id === video.id ? currentVideo.author : video.author;
@@ -1589,6 +1849,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 suggestedList.appendChild(createSuggestedItem(v));
             });
         } catch (err) {
+            if (hasPlaylistQueue) return;
             console.error(err);
             suggestedList.innerHTML = '<p style="font-size:13px;color:var(--textFaint);padding:8px 6px;">Không thể tải video liên quan.</p>';
         }
@@ -1899,6 +2160,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (view === 'channel') {
             if (scrollHeight - scrollTop - clientHeight < 400) {
                 loadMoreChannelVideos();
+            }
+        } else if (view === 'playlist') {
+            if (scrollHeight - scrollTop - clientHeight < 400) {
+                loadMorePlaylistVideos();
             }
         } else if (view === 'home') {
             if (scrollHeight - scrollTop - clientHeight < 400) {
