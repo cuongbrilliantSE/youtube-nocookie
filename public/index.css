@@ -1774,3 +1774,67 @@ img { display: block; }
     color: var(--accent);
 }
 
+/* ──────── Channel Tabs & Shorts Grid/Cards ──────── */
+.channel-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 20px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+}
+
+.channel-tab {
+    background: transparent;
+    border: none;
+    color: var(--textSub);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 18px;
+    transition: background var(--transition), color var(--transition);
+}
+
+.channel-tab:hover {
+    background: var(--surfaceHover);
+    color: var(--text);
+}
+
+.channel-tab.active {
+    background: var(--accent);
+    color: var(--accentText);
+    font-weight: 700;
+}
+
+.video-grid.shorts-grid {
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: 18px;
+}
+
+.video-card.short-card .card-thumb-wrap {
+    aspect-ratio: 9 / 16;
+}
+
+.shorts-badge {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    background: rgba(229, 57, 53, 0.92);
+    color: #fff;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    border-radius: 4px;
+    pointer-events: none;
+}
+
+@media (max-width: 600px) {
+    .video-grid.shorts-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+    }
+}
+
+

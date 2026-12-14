@@ -17,6 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let isLoadingMoreChannel = false;
     let currentChannelId = '';
     let currentChannelName = '';
+    let currentChannelIdentifier = '';
+    let currentChannelTab = 'videos';
     let currentPlaylistId = '';
     let currentPlaylistMeta = null;
     let playlistVideos = [];
@@ -40,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const suggestCache = new Map();
     const SEARCH_FILTERS = [
         { id: 'relevance', label: 'Liên quan nhất' },
+        { id: 'shorts', label: 'Shorts' },
         { id: 'latest', label: 'Mới nhất' },
         { id: 'views', label: 'Nhiều lượt xem' },
         { id: 'today', label: 'Hôm nay' },
@@ -235,6 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const channelProfileTitle = document.getElementById('channelProfileTitle');
     const channelProfileSubs = document.getElementById('channelProfileSubs');
     const channelGrid = document.getElementById('channelGrid');
+    const channelTabs = document.getElementById('channelTabs');
     const channelLoader = document.getElementById('channelLoader');
 
     // Playlist view
@@ -873,6 +877,32 @@ document.addEventListener('DOMContentLoaded', () => {
         doSearch(q);
     }
 
+    function setActiveChannelTab(tab) {
+        currentChannelTab = tab === 'shorts' ? 'shorts' : 'videos';
+        if (channelTabs) {
+            channelTabs.querySelectorAll('.channel-tab').forEach(btn => {
+                const isActive = btn.dataset.tab === currentChannelTab;
+                btn.classList.toggle('active', isActive);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            });
+        }
+        if (channelGrid) {
+            channelGrid.classList.toggle('shorts-grid', currentChannelTab === 'shorts');
+        }
+    }
+
+    if (channelTabs) {
+        channelTabs.addEventListener('click', (e) => {
+            const btn = e.target.closest('.channel-tab');
+            if (!btn) return;
+            const tab = btn.dataset.tab === 'shorts' ? 'shorts' : 'videos';
+            if (tab === currentChannelTab) return;
+            const targetId = currentChannelId || currentChannelIdentifier;
+            if (!targetId) return;
+            loadChannelData(targetId, currentChannelName, tab);
+        });
+    }
+
     function openChannel(authorUrl, authorName) {
         if (!authorUrl) {
             searchChannel(authorName);
@@ -888,21 +918,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         switchView('channel');
-        loadChannelData(identifier, authorName);
+        loadChannelData(identifier, authorName, 'videos');
     }
 
-    async function loadChannelData(identifier, authorName) {
+    async function loadChannelData(identifier, authorName, tab = 'videos') {
+        currentChannelIdentifier = identifier;
+        setActiveChannelTab(tab);
         channelGrid.innerHTML = '';
+        channelContinuationToken = '';
         channelLoader.style.display = 'flex';
-        channelBannerWrap.style.display = 'none';
-        channelProfileAvatar.style.backgroundColor = getAvatarColor(authorName || 'Kênh');
-        channelProfileAvatar.style.backgroundImage = 'none';
-        channelProfileAvatar.textContent = getInitials(authorName || 'Kênh');
-        channelProfileTitle.textContent = authorName || 'Đang tải...';
-        channelProfileSubs.textContent = '';
+        if (tab === 'videos') {
+            channelBannerWrap.style.display = 'none';
+            channelProfileAvatar.style.backgroundColor = getAvatarColor(authorName || 'Kênh');
+            channelProfileAvatar.style.backgroundImage = 'none';
+            channelProfileAvatar.textContent = getInitials(authorName || 'Kênh');
+            channelProfileTitle.textContent = authorName || 'Đang tải...';
+            channelProfileSubs.textContent = '';
+        }
 
         try {
-            const res = await fetch(`${API_BASE}/api/channel?id=${encodeURIComponent(identifier)}`);
+            const res = await fetch(`${API_BASE}/api/channel?id=${encodeURIComponent(identifier)}&tab=${encodeURIComponent(tab)}`);
             const data = await res.json();
             channelLoader.style.display = 'none';
 
@@ -942,7 +977,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 channelContinuationToken = data.continuationToken || '';
             } else {
-                channelGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: var(--textFaint); padding: 40px 0;">Kênh này chưa có video nào.</p>';
+                const emptyText = tab === 'shorts'
+                    ? 'Kênh này chưa có video Shorts nào.'
+                    : 'Kênh này chưa có video nào.';
+                channelGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--textFaint); padding: 40px 0;">${emptyText}</p>`;
                 channelContinuationToken = '';
             }
             isLoadingMoreChannel = false;
@@ -1439,13 +1477,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Video Grid ──
     function renderVideoGrid(container, videos) {
         container.innerHTML = '';
+        if (container === videoGrid) {
+            const isShortsGrid = Boolean(query && searchFilter === 'shorts' && !currentChannelFilter);
+            container.classList.toggle('shorts-grid', isShortsGrid);
+        }
         if (!videos || videos.length === 0) return;
         videos.forEach(video => container.appendChild(createVideoCard(video)));
     }
 
     function createVideoCard(video) {
         const card = document.createElement('div');
-        card.className = 'video-card';
+        card.className = `video-card${video.isShort ? ' short-card' : ''}`;
 
         const isSaved = saved.some(s => s.id === video.id);
         const color = getAvatarColor(video.author);
@@ -1457,7 +1499,8 @@ document.addEventListener('DOMContentLoaded', () => {
         card.innerHTML = `
             <div class="card-thumb-wrap">
                 <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy">
-                ${video.isLive ? `<span class="live-badge">TRỰC TIẾP</span>` : (video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : '')}
+                ${video.isShort ? `<span class="shorts-badge">SHORTS</span>` : ''}
+                ${video.isLive ? `<span class="live-badge">TRỰC TIẾP</span>` : (!video.isShort && video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : '')}
                 <button class="card-bookmark-btn${isSaved ? ' saved' : ''}" data-id="${escHtml(video.id)}" title="${isSaved ? 'Bỏ lưu' : 'Lưu video'}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu video'}">
                     <div class="bookmark-shape"></div>
                 </button>

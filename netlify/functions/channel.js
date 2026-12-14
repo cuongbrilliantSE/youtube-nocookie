@@ -27,8 +27,12 @@ exports.handler = async function (event, context) {
         const richContent = item.richItemRenderer && item.richItemRenderer.content;
         const v = (richContent && richContent.videoRenderer) || item.videoRenderer;
         const lockup = (richContent && richContent.lockupViewModel) || item.lockupViewModel;
+        const shortsLockup = (richContent && richContent.shortsLockupViewModel) || item.shortsLockupViewModel;
 
-        if (v) {
+        if (shortsLockup) {
+          const parsedShort = parseChannelShortsLockup(shortsLockup, passedChannelName, passedChannelId ? `/channel/${passedChannelId}` : '');
+          if (parsedShort) videos.push(parsedShort);
+        } else if (v) {
           const videoId = v.videoId;
           const title = v.title && (v.title.simpleText || (v.title.runs && v.title.runs[0] && v.title.runs[0].text));
           const thumbnail = `/api/thumbnail?id=${videoId}`;
@@ -132,7 +136,8 @@ exports.handler = async function (event, context) {
     }
 
     // 2. Fetch from InnerTube
-    const data = await getChannelData(channelId);
+    const tabType = event.queryStringParameters.tab === 'shorts' ? 'shorts' : 'videos';
+    const data = await getChannelData(channelId, tabType);
 
     // 3. Parse InnerTube response
     let channelTitle = '';
@@ -191,12 +196,19 @@ exports.handler = async function (event, context) {
       if (!channelAvatar) channelAvatar = (meta.avatar && meta.avatar.thumbnails && meta.avatar.thumbnails[0].url) || '';
     }
 
-    // Extract videos from Videos Tab content
+    // Extract videos from selected Tab content
+    const allTabs = (data.contents && data.contents.twoColumnBrowseResultsRenderer && data.contents.twoColumnBrowseResultsRenderer.tabs) || [];
+    const hasShorts = allTabs.some(t =>
+      t.tabRenderer && (
+        /^shorts$/i.test((t.tabRenderer.title || '').trim()) ||
+        /\/shorts$/i.test(t.tabRenderer.endpoint?.commandMetadata?.webCommandMetadata?.url || '')
+      )
+    );
+
     let items = [];
-    const tab = data.contents && data.contents.twoColumnBrowseResultsRenderer && data.contents.twoColumnBrowseResultsRenderer.tabs && 
-                (data.contents.twoColumnBrowseResultsRenderer.tabs.find(t => t.tabRenderer && t.tabRenderer.selected) || 
-                 data.contents.twoColumnBrowseResultsRenderer.tabs[1] || 
-                 data.contents.twoColumnBrowseResultsRenderer.tabs[0]);
+    const tab = allTabs.find(t => t.tabRenderer && t.tabRenderer.selected) ||
+                allTabs[1] ||
+                allTabs[0];
     
     const tabContent = tab && tab.tabRenderer && tab.tabRenderer.content;
     if (tabContent) {
@@ -216,8 +228,12 @@ exports.handler = async function (event, context) {
       const richContent = item.richItemRenderer && item.richItemRenderer.content;
       const v = (richContent && richContent.videoRenderer) || item.videoRenderer;
       const lockup = (richContent && richContent.lockupViewModel) || item.lockupViewModel;
+      const shortsLockup = (richContent && richContent.shortsLockupViewModel) || item.shortsLockupViewModel;
 
-      if (v) {
+      if (shortsLockup) {
+        const parsedShort = parseChannelShortsLockup(shortsLockup, channelTitle, `/channel/${channelId}`);
+        if (parsedShort) videos.push(parsedShort);
+      } else if (v) {
         const videoId = v.videoId;
         const title = v.title && (v.title.simpleText || (v.title.runs && v.title.runs[0] && v.title.runs[0].text));
         const thumbnail = `/api/thumbnail?id=${videoId}`;
@@ -313,7 +329,8 @@ exports.handler = async function (event, context) {
           title: channelTitle,
           avatar: proxyAvatar,
           banner: proxyBanner,
-          subscribers: channelSubs
+          subscribers: channelSubs,
+          hasShorts
         },
         videos,
         continuationToken
@@ -328,6 +345,44 @@ exports.handler = async function (event, context) {
     };
   }
 };
+
+function parseChannelShortsLockup(sl, author, authorUrl) {
+  if (!sl) return null;
+  const videoId =
+    sl.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId ||
+    (sl.entityId ? String(sl.entityId).replace(/^shorts-shelf-item-/, '') : '');
+  if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
+
+  const title = sl.overlayMetadata?.primaryText?.content || sl.accessibilityText || '';
+  const metaParts = sl.overlayMetadata?.secondRow?.metadataParts || [];
+  const rawMeta = metaParts.map((p) => p?.text?.content || '').filter(Boolean).join(' · ');
+  let viewsText = '';
+  let ago = '';
+  if (rawMeta) {
+    const parts = rawMeta.split('·').map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (/tr\u01b0\u1edbc|ago/i.test(part)) {
+        ago = part;
+      } else if (/l\u01b0\u1ee3t xem|view|\d/i.test(part) && !viewsText) {
+        viewsText = part;
+      }
+    }
+  }
+
+  return {
+    id: videoId,
+    title,
+    thumbnail: `/api/thumbnail?id=${videoId}`,
+    duration: 'Shorts',
+    isLive: false,
+    isShort: true,
+    author: author || '',
+    authorUrl: authorUrl || '',
+    views: parseInnerTubeViews(viewsText),
+    ago,
+    desc: '',
+  };
+}
 
 async function resolveChannelId(identifier) {
   let cleanId = identifier.trim();
@@ -370,7 +425,7 @@ async function resolveChannelId(identifier) {
   throw new Error(`Could not resolve channel ID for ${identifier}`);
 }
 
-async function getChannelData(channelId) {
+async function getChannelData(channelId, tabType = 'videos') {
   const url = 'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false';
   const body = {
     context: {
@@ -385,7 +440,7 @@ async function getChannelData(channelId) {
       }
     },
     browseId: channelId,
-    params: "EgZ2aWRlb3PyBgQKAjoA"
+    params: tabType === 'shorts' ? "EgZzaG9ydHPyBgUKA5oBAA==" : "EgZ2aWRlb3PyBgQKAjoA"
   };
 
   const res = await fetch(url, {

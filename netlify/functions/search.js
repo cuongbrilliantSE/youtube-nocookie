@@ -5,6 +5,7 @@ if (typeof dns.setDefaultResultOrder === 'function') {
 
 const SEARCH_FILTER_PARAMS = {
   relevance: '',
+  shorts: 'EgIYAQ==',
   latest: 'CAISAhAB',
   views: 'CAMSAhAB',
   today: 'EgQIAhAB',
@@ -68,18 +69,58 @@ const parseVideoRenderer = (v) => {
     (v.badges && v.badges.some((b) => b.metadataBadgeRenderer && b.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')) ||
     (!duration && /\u0111ang xem|watching/i.test(viewsText || ''))
   );
+  const isShort = Boolean(v.navigationEndpoint?.reelWatchEndpoint);
 
   return {
     id: videoId,
     title: title || '',
     thumbnail: `/api/thumbnail?id=${videoId}`,
-    duration: duration || '',
+    duration: isShort && !duration ? 'Shorts' : (duration || ''),
     isLive,
+    isShort,
     author: (ownerRun && ownerRun.text) || '',
     authorUrl: browseId ? `/channel/${browseId}` : '',
     views: parseInnerTubeViews(viewsText),
     ago: ago || '',
     desc: desc || '',
+  };
+};
+
+const parseShortsLockup = (sl) => {
+  if (!sl) return null;
+  const videoId =
+    sl.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId ||
+    (sl.entityId ? String(sl.entityId).replace(/^shorts-shelf-item-/, '') : '');
+  if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
+
+  const title = sl.overlayMetadata?.primaryText?.content || sl.accessibilityText || '';
+  const metaParts = sl.overlayMetadata?.secondRow?.metadataParts || [];
+  const rawMeta = metaParts.map((p) => p?.text?.content || '').filter(Boolean).join(' · ');
+  let viewsText = '';
+  let ago = '';
+  if (rawMeta) {
+    const parts = rawMeta.split('·').map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (/tr\u01b0\u1edbc|ago/i.test(part)) {
+        ago = part;
+      } else if (/l\u01b0\u1ee3t xem|view|\d/i.test(part) && !viewsText) {
+        viewsText = part;
+      }
+    }
+  }
+
+  return {
+    id: videoId,
+    title,
+    thumbnail: `/api/thumbnail?id=${videoId}`,
+    duration: 'Shorts',
+    isLive: false,
+    isShort: true,
+    author: '',
+    authorUrl: '',
+    views: parseInnerTubeViews(viewsText),
+    ago,
+    desc: '',
   };
 };
 
@@ -116,13 +157,21 @@ const parseChannelRenderer = (ch) => {
   };
 };
 
-const parseSearchContents = (sections) => {
+const parseSearchContents = (sections, filter = 'relevance') => {
   const videos = [];
   const channels = [];
   const seenVideoIds = new Set();
   const seenChannelIds = new Set();
   let continuationToken = '';
   let didYouMean = '';
+
+  const pushShort = (shortItem) => {
+    const parsed = parseShortsLockup(shortItem);
+    if (parsed && !seenVideoIds.has(parsed.id)) {
+      seenVideoIds.add(parsed.id);
+      videos.push(parsed);
+    }
+  };
 
   for (const section of sections || []) {
     if (
@@ -141,10 +190,23 @@ const parseSearchContents = (sections) => {
       if (item.videoRenderer) {
         const parsed = parseVideoRenderer(item.videoRenderer);
         if (parsed && !seenVideoIds.has(parsed.id)) {
+          if (filter === 'shorts' && !parsed.isShort) {
+            parsed.isShort = true;
+          }
           seenVideoIds.add(parsed.id);
           videos.push(parsed);
         }
-      } else if (item.channelRenderer && channels.length < 2) {
+      } else if (item.gridShelfViewModel && Array.isArray(item.gridShelfViewModel.contents)) {
+        for (const sub of item.gridShelfViewModel.contents) {
+          if (sub.shortsLockupViewModel) pushShort(sub.shortsLockupViewModel);
+        }
+      } else if (item.reelShelfRenderer && Array.isArray(item.reelShelfRenderer.items)) {
+        for (const sub of item.reelShelfRenderer.items) {
+          if (sub.shortsLockupViewModel) pushShort(sub.shortsLockupViewModel);
+        }
+      } else if (item.shortsLockupViewModel) {
+        pushShort(item.shortsLockupViewModel);
+      } else if (item.channelRenderer && channels.length < 2 && filter !== 'shorts') {
         const parsedCh = parseChannelRenderer(item.channelRenderer);
         if (parsedCh && !seenChannelIds.has(parsedCh.id)) {
           seenChannelIds.add(parsedCh.id);
@@ -163,6 +225,10 @@ const parseSearchContents = (sections) => {
 
 const getSearchData = async (query, hl, gl, filter) => {
   const url = 'https://www.youtube.com/youtubei/v1/search?prettyPrint=false';
+  const effectiveQuery =
+    filter === 'shorts' && !/#shorts\b|\bshorts\b/i.test(query)
+      ? `${query} #shorts`
+      : query;
   const body = {
     context: {
       client: {
@@ -175,7 +241,7 @@ const getSearchData = async (query, hl, gl, filter) => {
         platform: 'DESKTOP',
       },
     },
-    query,
+    query: effectiveQuery,
   };
 
   const sp = SEARCH_FILTER_PARAMS[filter];
@@ -280,7 +346,7 @@ exports.handler = async function (event) {
         data.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents) ||
       [];
 
-    const parsed = parseSearchContents(contents);
+    const parsed = parseSearchContents(contents, filter);
 
     return {
       statusCode: 200,
