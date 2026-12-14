@@ -1895,4 +1895,58 @@ img { display: block; }
     }
 }
 
+/* Home New Feeds — Shorts vs Long Videos separation */
+.home-shorts-section {
+    margin: 4px 0 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+}
 
+.home-shorts-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.home-shorts-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent, #ff0033);
+}
+
+.home-section-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.2px;
+}
+
+.home-videos-heading {
+    margin: 0 0 14px;
+}
+
+.home-shorts-row {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+}
+
+.home-shorts-row .video-card.short-card {
+    flex: 0 0 180px;
+    scroll-snap-align: start;
+}
+
+@media (max-width: 600px) {
+    .home-shorts-row {
+        gap: 10px;
+    }
+    .home-shorts-row .video-card.short-card {
+        flex: 0 0 146px;
+    }
+}

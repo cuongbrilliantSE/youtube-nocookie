@@ -201,6 +201,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchFiltersBar = document.getElementById('searchFiltersBar');
     const searchDidYouMean = document.getElementById('searchDidYouMean');
     const searchChannelsWrap = document.getElementById('searchChannelsWrap');
+    const homeShortsSection = document.getElementById('homeShortsSection');
+    const homeShortsRow = document.getElementById('homeShortsRow');
+    const homeVideosHeading = document.getElementById('homeVideosHeading');
     const videoGrid = document.getElementById('videoGrid');
     const gridLoader = document.getElementById('gridLoader');
     const homeEmpty = document.getElementById('homeEmpty');
@@ -1263,6 +1266,9 @@ document.addEventListener('DOMContentLoaded', () => {
         renderSearchFilters();
         if (searchDidYouMean) searchDidYouMean.style.display = 'none';
         if (searchChannelsWrap) searchChannelsWrap.style.display = 'none';
+        if (homeShortsSection) homeShortsSection.style.display = 'none';
+        if (homeShortsRow) homeShortsRow.innerHTML = '';
+        if (homeVideosHeading) homeVideosHeading.style.display = 'none';
 
         videoGrid.innerHTML = '';
         homeEmpty.style.display = 'none';
@@ -1371,6 +1377,34 @@ document.addEventListener('DOMContentLoaded', () => {
         recChipsBar.style.display = 'flex';
     }
 
+    function clearHomeSections() {
+        if (homeShortsSection) homeShortsSection.style.display = 'none';
+        if (homeShortsRow) homeShortsRow.innerHTML = '';
+        if (homeVideosHeading) homeVideosHeading.style.display = 'none';
+    }
+
+    function renderHomeFeed(videos) {
+        const list = Array.isArray(videos) ? videos : [];
+        const shorts = list.filter(v => v && v.isShort);
+        const longVideos = list.filter(v => v && !v.isShort);
+
+        if (homeShortsRow && homeShortsSection) {
+            homeShortsRow.innerHTML = '';
+            if (shorts.length > 0) {
+                shorts.forEach(v => homeShortsRow.appendChild(createVideoCard(v)));
+                homeShortsSection.style.display = 'block';
+            } else {
+                homeShortsSection.style.display = 'none';
+            }
+        }
+
+        if (homeVideosHeading) {
+            homeVideosHeading.style.display = shorts.length > 0 && longVideos.length > 0 ? 'block' : 'none';
+        }
+
+        renderVideoGrid(videoGrid, longVideos);
+    }
+
     function showHomeDefault(options = {}) {
         syncPersistedState();
         hideSearchExtras();
@@ -1385,6 +1419,7 @@ document.addEventListener('DOMContentLoaded', () => {
             recProfile = null;
             recChips = [];
             recCacheKey = '';
+            clearHomeSections();
             videoGrid.innerHTML = '';
             gridLoader.style.display = 'none';
             if (homeRefreshBtn) homeRefreshBtn.style.display = 'none';
@@ -1408,7 +1443,7 @@ document.addEventListener('DOMContentLoaded', () => {
             gridLoader.style.display = 'none';
             if (homeRefreshBtn) homeRefreshBtn.style.display = 'inline-flex';
             renderRecChips();
-            renderVideoGrid(videoGrid, recVideos);
+            renderHomeFeed(recVideos);
             return;
         }
 
@@ -1425,6 +1460,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isLoadingRecs = true;
         hideError();
         homeEmpty.style.display = 'none';
+        clearHomeSections();
         videoGrid.innerHTML = '';
 
         if (homeRefreshBtn) {
@@ -1471,7 +1507,7 @@ document.addEventListener('DOMContentLoaded', () => {
             recContinuations = feed.continuations || [];
             recCacheKey = `${Recommender.getHistorySignature(history, saved)}|${activeRecChip.id}`;
 
-            renderVideoGrid(videoGrid, recVideos);
+            renderHomeFeed(recVideos);
         } catch (err) {
             if (myToken !== recRequestToken || query) return;
             console.error('loadHomeRecommendations error:', err);
@@ -1535,7 +1571,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="card-avatar" style="background:${color}">${escHtml(initials)}</div>
                 <div class="card-info">
                     <div class="card-title" title="${escHtml(video.title)}">${escHtml(video.title)}</div>
-                    <div class="card-channel">${escHtml(video.author || 'Không rõ kênh')}</div>
+                    ${video.author ? `<div class="card-channel">${escHtml(video.author)}</div>` : ''}
                     ${statsText ? `<div class="card-stats">${escHtml(statsText)}</div>` : ''}
                 </div>
             </div>`;
@@ -2170,13 +2206,25 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadMoreHomeRecommendations() {
         if (!Recommender || isLoadingRecs || isLoadingMoreRecs || query || !recProfile) return;
 
-        // Drain pre-ranked in-memory buffer first for instant pagination
-        if (recBuffer.length >= 12 || (recBuffer.length > 0 && recContinuations.length === 0)) {
-            const batch = recBuffer.splice(0, 12);
+        const appendHomeBatch = (batch) => {
             batch.forEach(video => {
-                videoGrid.appendChild(createVideoCard(video));
+                if (video && video.isShort && homeShortsRow && homeShortsSection) {
+                    homeShortsRow.appendChild(createVideoCard(video));
+                    homeShortsSection.style.display = 'block';
+                } else {
+                    videoGrid.appendChild(createVideoCard(video));
+                }
                 recVideos.push(video);
             });
+            if (homeVideosHeading && homeShortsSection) {
+                const hasShorts = homeShortsSection.style.display !== 'none' && homeShortsRow && homeShortsRow.children.length > 0;
+                homeVideosHeading.style.display = hasShorts && videoGrid.children.length > 0 ? 'block' : 'none';
+            }
+        };
+
+        // Drain pre-ranked in-memory buffer first for instant pagination
+        if (recBuffer.length >= 12 || (recBuffer.length > 0 && recContinuations.length === 0)) {
+            appendHomeBatch(recBuffer.splice(0, 12));
             return;
         }
 
@@ -2207,11 +2255,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (recBuffer.length > 0) {
-                const batch = recBuffer.splice(0, 16);
-                batch.forEach(video => {
-                    videoGrid.appendChild(createVideoCard(video));
-                    recVideos.push(video);
-                });
+                appendHomeBatch(recBuffer.splice(0, 16));
             }
         } catch (e) {
             console.error('loadMoreHomeRecommendations error:', e);

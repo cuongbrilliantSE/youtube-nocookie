@@ -87,6 +87,7 @@ const parseRelatedItems = (items) => {
 
       let duration = '';
       let isLive = false;
+      let hasShortsBadge = false;
       const overlays =
         lv.contentImage &&
         lv.contentImage.thumbnailViewModel &&
@@ -97,6 +98,10 @@ const parseRelatedItems = (items) => {
         const badgeObj = badges && badges.find((b) => b.thumbnailBadgeViewModel);
         if (badgeObj && badgeObj.thumbnailBadgeViewModel) {
           const b = badgeObj.thumbnailBadgeViewModel;
+          const iconName = b.icon?.sources?.[0]?.clientResource?.imageName || '';
+          if (iconName === 'SHORTS' || /^shorts$/i.test((b.text || '').trim())) {
+            hasShortsBadge = true;
+          }
           if (
             b.badgeStyle === 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE' ||
             /tr\u1ef1c ti\u1ebfp|^live$/i.test((b.text || '').trim())
@@ -107,6 +112,14 @@ const parseRelatedItems = (items) => {
           }
         }
       }
+      const durMatch = String(duration || '').trim().match(/^(\d+):(\d{2})$/);
+      const durSecs = durMatch ? Number(durMatch[1]) * 60 + Number(durMatch[2]) : null;
+      const isShort = Boolean(
+        hasShortsBadge ||
+        (lv.contentType && lv.contentType.includes('SHORT')) ||
+        lv.rendererContext?.commandContext?.onTap?.innertubeCommand?.reelWatchEndpoint ||
+        (!isLive && durSecs !== null && durSecs > 0 && (durSecs <= 60 || (durSecs <= 90 && /#shorts\b|\bshorts\b/i.test(title))))
+      );
 
       let author = '';
       let viewsText = '';
@@ -157,8 +170,9 @@ const parseRelatedItems = (items) => {
         id: videoId,
         title,
         thumbnail: `/api/thumbnail?id=${videoId}`,
-        duration,
+        duration: isShort && !duration ? 'Shorts' : duration,
         isLive,
+        isShort,
         author,
         authorUrl: browseId ? `/channel/${browseId}` : '',
         views: parseInnerTubeViews(viewsText),
@@ -186,13 +200,20 @@ const parseRelatedItems = (items) => {
         ownerRun.navigationEndpoint.browseEndpoint &&
         ownerRun.navigationEndpoint.browseEndpoint.browseId;
       const isLive = !duration && /\u0111ang xem|watching/i.test(viewsText);
+      const durMatch = String(duration || '').trim().match(/^(\d+):(\d{2})$/);
+      const durSecs = durMatch ? Number(durMatch[1]) * 60 + Number(durMatch[2]) : null;
+      const isShort = Boolean(
+        v.navigationEndpoint?.reelWatchEndpoint ||
+        (!isLive && durSecs !== null && durSecs > 0 && (durSecs <= 60 || (durSecs <= 90 && /#shorts\b|\bshorts\b/i.test(title))))
+      );
 
       videos.push({
         id: videoId,
         title,
         thumbnail: `/api/thumbnail?id=${videoId}`,
-        duration,
+        duration: isShort && !duration ? 'Shorts' : duration,
         isLive,
+        isShort,
         author: (ownerRun && ownerRun.text) || '',
         authorUrl: browseId ? `/channel/${browseId}` : '',
         views: parseInnerTubeViews(viewsText),

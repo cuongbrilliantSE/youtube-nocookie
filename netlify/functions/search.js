@@ -48,6 +48,66 @@ const extractText = (obj) => {
   return '';
 };
 
+const authorCache = new Map();
+
+const isDurationShort = (durationStr, title = '') => {
+  if (!durationStr) return false;
+  const m = String(durationStr).trim().match(/^(\d+):(\d{2})$/);
+  if (!m) return false;
+  const secs = Number(m[1]) * 60 + Number(m[2]);
+  if (secs > 0 && secs <= 60) return true;
+  if (secs <= 90 && /#shorts\b|\bshorts\b/i.test(title)) return true;
+  return false;
+};
+
+const enrichMissingAuthors = async (videos) => {
+  const targets = (videos || []).filter((v) => v && v.id && !v.author).slice(0, 24);
+  if (targets.length === 0) return;
+
+  await Promise.all(
+    targets.map(async (v) => {
+      const cached = authorCache.get(v.id);
+      if (cached) {
+        v.author = cached.author;
+        v.authorUrl = cached.authorUrl;
+        return;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+      try {
+        const targetUrl = v.isShort
+          ? `https://www.youtube.com/shorts/${v.id}`
+          : `https://www.youtube.com/watch?v=${v.id}`;
+        const res = await fetch(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const author = (data && data.author_name) || '';
+        let authorUrl = (data && data.author_url) || '';
+        if (authorUrl) {
+          authorUrl = authorUrl.replace(/^https?:\/\/(?:www\.)?youtube\.com/i, '');
+        }
+        if (author) {
+          v.author = author;
+          v.authorUrl = authorUrl;
+          if (authorCache.size > 300) {
+            const firstKey = authorCache.keys().next().value;
+            authorCache.delete(firstKey);
+          }
+          authorCache.set(v.id, { author, authorUrl });
+        }
+      } catch (_) {
+        // ignore oEmbed timeout/errors
+      } finally {
+        clearTimeout(timer);
+      }
+    })
+  );
+};
+
 const parseVideoRenderer = (v) => {
   if (!v || !v.videoId) return null;
   const videoId = v.videoId;
@@ -69,7 +129,15 @@ const parseVideoRenderer = (v) => {
     (v.badges && v.badges.some((b) => b.metadataBadgeRenderer && b.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')) ||
     (!duration && /\u0111ang xem|watching/i.test(viewsText || ''))
   );
-  const isShort = Boolean(v.navigationEndpoint?.reelWatchEndpoint);
+  const hasShortsOverlay = Boolean(
+    v.thumbnailOverlays &&
+    v.thumbnailOverlays.some((o) => o.thumbnailOverlayTimeStatusRenderer && o.thumbnailOverlayTimeStatusRenderer.style === 'SHORTS')
+  );
+  const isShort = Boolean(
+    v.navigationEndpoint?.reelWatchEndpoint ||
+    hasShortsOverlay ||
+    (!isLive && isDurationShort(duration, title))
+  );
 
   return {
     id: videoId,
@@ -312,6 +380,7 @@ exports.handler = async function (event) {
         [];
 
       const { videos, continuationToken } = parseSearchContents(continuationItems);
+      await enrichMissingAuthors(videos);
 
       return {
         statusCode: 200,
@@ -347,6 +416,7 @@ exports.handler = async function (event) {
       [];
 
     const parsed = parseSearchContents(contents, filter);
+    await enrichMissingAuthors(parsed.videos);
 
     return {
       statusCode: 200,

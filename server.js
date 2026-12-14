@@ -104,6 +104,69 @@ function extractInnerTubeText(obj) {
   return '';
 }
 
+const searchAuthorCache = new Map();
+
+function isDurationShort(durationStr, title) {
+  if (!durationStr || /live|tr\u1ef1c ti\u1ebfp/i.test(durationStr)) return false;
+  const parts = String(durationStr).trim().split(':').map(Number);
+  if (parts.some(Number.isNaN)) return false;
+  let secs = 0;
+  if (parts.length === 2) secs = parts[0] * 60 + parts[1];
+  else if (parts.length === 3) secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  else if (parts.length === 1) secs = parts[0];
+  else return false;
+  if (secs <= 0) return false;
+  if (secs <= 62) return true;
+  if (secs <= 95 && /#shorts\b/i.test(title || '')) return true;
+  return false;
+}
+
+async function enrichMissingAuthors(videos) {
+  if (!Array.isArray(videos) || videos.length === 0) return videos;
+  const missing = videos.filter((v) => v && v.id && !v.author);
+  if (missing.length === 0) return videos;
+
+  await Promise.all(
+    missing.map(async (v) => {
+      const cached = searchAuthorCache.get(v.id);
+      if (cached) {
+        v.author = cached.author;
+        if (!v.authorUrl && cached.authorUrl) v.authorUrl = cached.authorUrl;
+        return;
+      }
+      try {
+        const targetUrl = v.isShort
+          ? `https://www.youtube.com/shorts/${v.id}`
+          : `https://www.youtube.com/watch?v=${v.id}`;
+        const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`;
+        const resp = await fetch(oembedUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!resp.ok) return;
+        const info = await resp.json();
+        const author = (info && info.author_name) || '';
+        let authorUrl = '';
+        if (info && info.author_url) {
+          authorUrl = info.author_url.replace(/^https?:\/\/(www\.)?youtube\.com/i, '');
+        }
+        if (author) {
+          v.author = author;
+          if (!v.authorUrl && authorUrl) v.authorUrl = authorUrl;
+          if (searchAuthorCache.size >= 300) {
+            const firstKey = searchAuthorCache.keys().next().value;
+            searchAuthorCache.delete(firstKey);
+          }
+          searchAuthorCache.set(v.id, { author, authorUrl });
+        }
+      } catch {
+        // Ignore oEmbed timeouts/failures
+      }
+    })
+  );
+  return videos;
+}
+
 function parseSearchVideoRenderer(v) {
   if (!v || !v.videoId) return null;
   const videoId = v.videoId;
@@ -125,7 +188,17 @@ function parseSearchVideoRenderer(v) {
     (v.badges && v.badges.some((b) => b.metadataBadgeRenderer && b.metadataBadgeRenderer.style === 'BADGE_STYLE_TYPE_LIVE_NOW')) ||
     (!duration && /\u0111ang xem|watching/i.test(viewsText || ''))
   );
-  const isShort = Boolean(v.navigationEndpoint?.reelWatchEndpoint);
+  const hasShortsOverlay = Boolean(
+    v.thumbnailOverlays &&
+      v.thumbnailOverlays.some(
+        (o) => o.thumbnailOverlayTimeStatusRenderer && o.thumbnailOverlayTimeStatusRenderer.style === 'SHORTS'
+      )
+  );
+  const isShort = Boolean(
+    v.navigationEndpoint?.reelWatchEndpoint ||
+    hasShortsOverlay ||
+    (!isLive && isDurationShort(duration, title))
+  );
 
   return {
     id: videoId,
@@ -318,6 +391,7 @@ app.get('/api/search', async (req, res) => {
           data.onResponseReceivedCommands[0].appendContinuationItemsAction.continuationItems) ||
         [];
       const { videos, continuationToken } = parseSearchContents(continuationItems);
+      await enrichMissingAuthors(videos);
 
       return res.json({
         success: true,
@@ -345,6 +419,7 @@ app.get('/api/search', async (req, res) => {
       [];
 
     const parsed = parseSearchContents(contents, filter);
+    await enrichMissingAuthors(parsed.videos);
 
     res.json({
       success: true,
@@ -1361,7 +1436,7 @@ function parseRelatedItems(items) {
 
     if (item.lockupViewModel) {
       const lv = item.lockupViewModel;
-      if (lv.contentType && lv.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') continue;
+      if (lv.contentType && lv.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO' && lv.contentType !== 'LOCKUP_CONTENT_TYPE_SHORT') continue;
 
       const videoId = lv.contentId;
       if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) continue;
@@ -1372,6 +1447,7 @@ function parseRelatedItems(items) {
 
       let duration = '';
       let isLive = false;
+      let hasShortsBadge = lv.contentType === 'LOCKUP_CONTENT_TYPE_SHORT';
       const overlays =
         lv.contentImage &&
         lv.contentImage.thumbnailViewModel &&
@@ -1387,6 +1463,11 @@ function parseRelatedItems(items) {
             /tr\u1ef1c ti\u1ebfp|^live$/i.test((b.text || '').trim())
           ) {
             isLive = true;
+          } else if (
+            b.badgeStyle === 'THUMBNAIL_OVERLAY_BADGE_STYLE_SHORTS' ||
+            /^shorts$/i.test((b.text || '').trim())
+          ) {
+            hasShortsBadge = true;
           } else {
             duration = b.text || '';
           }
@@ -1438,12 +1519,26 @@ function parseRelatedItems(items) {
         metaVM.image.decoratedAvatarViewModel.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint &&
         metaVM.image.decoratedAvatarViewModel.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint.browseId;
 
+      const hasReelEndpoint = Boolean(
+        lv.rendererContext &&
+        lv.rendererContext.commandContext &&
+        lv.rendererContext.commandContext.onTap &&
+        lv.rendererContext.commandContext.onTap.innertubeCommand &&
+        lv.rendererContext.commandContext.onTap.innertubeCommand.reelWatchEndpoint
+      );
+      const isShort = Boolean(
+        hasShortsBadge ||
+        hasReelEndpoint ||
+        (!isLive && isDurationShort(duration, title))
+      );
+
       videos.push({
         id: videoId,
         title,
         thumbnail: `/api/thumbnail?id=${videoId}`,
-        duration,
+        duration: isShort && !duration ? 'Shorts' : duration,
         isLive,
+        isShort,
         author,
         authorUrl: browseId ? `/channel/${browseId}` : '',
         views: parseInnerTubeViews(viewsText),
@@ -1471,13 +1566,25 @@ function parseRelatedItems(items) {
         ownerRun.navigationEndpoint.browseEndpoint &&
         ownerRun.navigationEndpoint.browseEndpoint.browseId;
       const isLive = !duration && /\u0111ang xem|watching/i.test(viewsText);
+      const hasShortsOverlay = Boolean(
+        v.thumbnailOverlays &&
+          v.thumbnailOverlays.some(
+            (o) => o.thumbnailOverlayTimeStatusRenderer && o.thumbnailOverlayTimeStatusRenderer.style === 'SHORTS'
+          )
+      );
+      const isShort = Boolean(
+        (v.navigationEndpoint && v.navigationEndpoint.reelWatchEndpoint) ||
+        hasShortsOverlay ||
+        (!isLive && isDurationShort(duration, title))
+      );
 
       videos.push({
         id: videoId,
         title,
         thumbnail: `/api/thumbnail?id=${videoId}`,
-        duration,
+        duration: isShort && !duration ? 'Shorts' : duration,
         isLive,
+        isShort,
         author: (ownerRun && ownerRun.text) || '',
         authorUrl: browseId ? `/channel/${browseId}` : '',
         views: parseInnerTubeViews(viewsText),
