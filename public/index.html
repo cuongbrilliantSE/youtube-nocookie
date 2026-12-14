@@ -180,9 +180,16 @@
                         </div>
                     </div>
                     
-                    <div class="channel-tabs" id="channelTabs" role="tablist" aria-label="Nội dung kênh">
-                        <button class="channel-tab active" data-tab="videos" role="tab" aria-selected="true" type="button">Video</button>
-                        <button class="channel-tab" data-tab="shorts" role="tab" aria-selected="false" type="button">Shorts</button>
+                    <div class="channel-toolbar">
+                        <div class="channel-tabs" id="channelTabs" role="tablist" aria-label="Nội dung kênh">
+                            <button class="channel-tab active" data-tab="videos" role="tab" aria-selected="true" type="button">Video</button>
+                            <button class="channel-tab" data-tab="shorts" role="tab" aria-selected="false" type="button">Shorts</button>
+                        </div>
+                        <div class="channel-sort-bar" id="channelSortBar" role="tablist" aria-label="Sắp xếp video kênh">
+                            <button class="rec-chip active" data-sort="latest" role="tab" aria-selected="true" type="button">Mới nhất</button>
+                            <button class="rec-chip" data-sort="popular" role="tab" aria-selected="false" type="button">Phổ biến nhất</button>
+                            <button class="rec-chip" data-sort="oldest" role="tab" aria-selected="false" type="button">Cũ nhất</button>
+                        </div>
                     </div>
                     <div class="video-grid" id="channelGrid"></div>
                     <div class="grid-loader" id="channelLoader" style="display:none">

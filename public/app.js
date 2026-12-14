@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentChannelName = '';
     let currentChannelIdentifier = '';
     let currentChannelTab = 'videos';
+    let currentChannelSort = 'latest';
     let currentPlaylistId = '';
     let currentPlaylistMeta = null;
     let playlistVideos = [];
@@ -239,6 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const channelProfileSubs = document.getElementById('channelProfileSubs');
     const channelGrid = document.getElementById('channelGrid');
     const channelTabs = document.getElementById('channelTabs');
+    const channelSortBar = document.getElementById('channelSortBar');
     const channelLoader = document.getElementById('channelLoader');
 
     // Playlist view
@@ -891,6 +893,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function setActiveChannelSort(sort) {
+        currentChannelSort = ['latest', 'popular', 'oldest'].includes(sort) ? sort : 'latest';
+        if (channelSortBar) {
+            channelSortBar.querySelectorAll('[data-sort]').forEach(btn => {
+                const isActive = btn.dataset.sort === currentChannelSort;
+                btn.classList.toggle('active', isActive);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            });
+        }
+    }
+
     if (channelTabs) {
         channelTabs.addEventListener('click', (e) => {
             const btn = e.target.closest('.channel-tab');
@@ -899,7 +912,19 @@ document.addEventListener('DOMContentLoaded', () => {
             if (tab === currentChannelTab) return;
             const targetId = currentChannelId || currentChannelIdentifier;
             if (!targetId) return;
-            loadChannelData(targetId, currentChannelName, tab);
+            loadChannelData(targetId, currentChannelName, tab, currentChannelSort);
+        });
+    }
+
+    if (channelSortBar) {
+        channelSortBar.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-sort]');
+            if (!btn) return;
+            const sort = btn.dataset.sort;
+            if (sort === currentChannelSort) return;
+            const targetId = currentChannelId || currentChannelIdentifier;
+            if (!targetId) return;
+            loadChannelData(targetId, currentChannelName, currentChannelTab, sort);
         });
     }
 
@@ -918,16 +943,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         switchView('channel');
-        loadChannelData(identifier, authorName, 'videos');
+        loadChannelData(identifier, authorName, 'videos', 'latest');
     }
 
-    async function loadChannelData(identifier, authorName, tab = 'videos') {
+    async function loadChannelData(identifier, authorName, tab = 'videos', sort = 'latest') {
         currentChannelIdentifier = identifier;
         setActiveChannelTab(tab);
+        setActiveChannelSort(sort);
         channelGrid.innerHTML = '';
         channelContinuationToken = '';
         channelLoader.style.display = 'flex';
-        if (tab === 'videos') {
+        if (tab === 'videos' && sort === 'latest') {
             channelBannerWrap.style.display = 'none';
             channelProfileAvatar.style.backgroundColor = getAvatarColor(authorName || 'Kênh');
             channelProfileAvatar.style.backgroundImage = 'none';
@@ -937,7 +963,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         try {
-            const res = await fetch(`${API_BASE}/api/channel?id=${encodeURIComponent(identifier)}&tab=${encodeURIComponent(tab)}`);
+            const res = await fetch(`${API_BASE}/api/channel?id=${encodeURIComponent(identifier)}&tab=${encodeURIComponent(tab)}&sort=${encodeURIComponent(sort)}`);
             const data = await res.json();
             channelLoader.style.display = 'none';
 

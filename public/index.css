@@ -1775,14 +1775,29 @@ img { display: block; }
 }
 
 /* ──────── Channel Tabs & Shorts Grid/Cards ──────── */
-.channel-tabs {
+.channel-toolbar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
     margin-top: 20px;
     margin-bottom: 18px;
     border-bottom: 1px solid var(--border);
     padding-bottom: 10px;
+}
+
+.channel-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.channel-sort-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 .channel-tab {

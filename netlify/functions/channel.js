@@ -206,20 +206,57 @@ exports.handler = async function (event, context) {
     );
 
     let items = [];
+    const sortTokens = {};
     const tab = allTabs.find(t => t.tabRenderer && t.tabRenderer.selected) ||
                 allTabs[1] ||
                 allTabs[0];
     
     const tabContent = tab && tab.tabRenderer && tab.tabRenderer.content;
     if (tabContent) {
-      if (tabContent.richGridRenderer && tabContent.richGridRenderer.contents) {
-        items = tabContent.richGridRenderer.contents;
+      if (tabContent.richGridRenderer) {
+        const rg = tabContent.richGridRenderer;
+        if (rg.contents) items = rg.contents;
+        const chipList =
+          (rg.header && rg.header.chipBarViewModel && rg.header.chipBarViewModel.chips) ||
+          (rg.header && rg.header.feedFilterChipBarRenderer && rg.header.feedFilterChipBarRenderer.contents) ||
+          [];
+        for (const chipItem of chipList) {
+          const vm = chipItem.chipViewModel;
+          const legacy = chipItem.chipCloudChipRenderer;
+          const label = vm
+            ? (vm.text || '')
+            : (legacy && legacy.text ? (legacy.text.simpleText || (legacy.text.runs && legacy.text.runs.map(r => r.text).join('')) || '') : '');
+          const tok = vm
+            ? (vm.tapCommand?.innertubeCommand?.continuationCommand?.token || '')
+            : (legacy?.navigationEndpoint?.continuationCommand?.token || '');
+          const lower = label.toLowerCase().trim();
+          if (!tok) continue;
+          if (/m\u1edbi nh\u1ea5t|latest/i.test(lower)) sortTokens.latest = tok;
+          else if (/ph\u1ed5 bi\u1ebfn|popular/i.test(lower)) sortTokens.popular = tok;
+          else if (/c\u0169 nh\u1ea5t|oldest/i.test(lower)) sortTokens.oldest = tok;
+        }
       } else if (tabContent.sectionListRenderer && tabContent.sectionListRenderer.contents) {
         const itemSec = tabContent.sectionListRenderer.contents[0].itemSectionRenderer;
         const grid = itemSec && itemSec.contents && itemSec.contents[0].gridRenderer;
         if (grid && grid.items) {
           items = grid.items;
         }
+      }
+    }
+
+    const requestedSort = ((event.queryStringParameters && event.queryStringParameters.sort) || 'latest').toLowerCase();
+    if (requestedSort !== 'latest' && sortTokens[requestedSort]) {
+      const sortedData = await getChannelContinuationData(sortTokens[requestedSort]);
+      const actions = sortedData.onResponseReceivedActions || [];
+      const bodyAction =
+        actions.find(a => a.reloadContinuationItemsCommand && a.reloadContinuationItemsCommand.slot === 'RELOAD_CONTINUATION_SLOT_BODY') ||
+        actions.find(a => a.reloadContinuationItemsCommand && Array.isArray(a.reloadContinuationItemsCommand.continuationItems) && a.reloadContinuationItemsCommand.continuationItems.length > 1) ||
+        actions.find(a => a.appendContinuationItemsAction);
+      const sortedItems =
+        bodyAction?.reloadContinuationItemsCommand?.continuationItems ||
+        bodyAction?.appendContinuationItemsAction?.continuationItems;
+      if (Array.isArray(sortedItems)) {
+        items = sortedItems;
       }
     }
 
