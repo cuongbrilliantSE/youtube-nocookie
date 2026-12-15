@@ -1547,7 +1547,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         card.innerHTML = `
             <div class="card-thumb-wrap">
-                <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy">
+                <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy" decoding="async">
                 ${video.isShort ? `<span class="shorts-badge">SHORTS</span>` : ''}
                 ${video.isLive ? `<span class="live-badge">TRỰC TIẾP</span>` : (!video.isShort && video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : '')}
                 <button class="card-bookmark-btn${isSaved ? ' saved' : ''}" data-id="${escHtml(video.id)}" title="${isSaved ? 'Bỏ lưu' : 'Lưu video'}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu video'}">
@@ -1955,7 +1955,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         item.innerHTML = `
             <div class="suggested-thumb-wrap">
-                <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy">
+                <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy" decoding="async">
                 ${video.isLive ? `<span class="live-badge">TRỰC TIẾP</span>` : (video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : '')}
             </div>
             <div class="suggested-info">
@@ -2015,7 +2015,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         row.innerHTML = `
             <div class="history-row-thumb">
-                <img src="${escHtml(thumb)}" alt="${escHtml(item.title || '')}" loading="lazy">
+                <img src="${escHtml(thumb)}" alt="${escHtml(item.title || '')}" loading="lazy" decoding="async">
             </div>
             <div class="history-row-info">
                 <div class="history-row-title">${escHtml(item.title || `Video ID: ${item.id}`)}</div>
