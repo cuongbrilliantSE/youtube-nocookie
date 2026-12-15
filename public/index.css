@@ -1970,6 +1970,10 @@ button, a, .video-card, .nav-item, .rec-chip {
     contain-intrinsic-size: auto 320px;
 }
 
+.video-card.short-card {
+    contain-intrinsic-size: auto 420px;
+}
+
 /* Standalone (home-screen) mode: keep UI clear of the notch/home bar. */
 @media (display-mode: standalone) {
     .top-bar {
@@ -2005,9 +2009,10 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
 }
 
-@media (max-width: 600px) {
-    /* 16px prevents iOS Safari from auto-zooming when the search box is
-       focused, which otherwise makes the whole layout jump. */
+/* 16px prevents iOS Safari from auto-zooming when the search box is
+   focused, which otherwise makes the whole layout jump. Applies to
+   tablets too, not just phones. */
+@media (max-width: 900px), (pointer: coarse) {
     .search-wrap input {
         font-size: 16px;
     }

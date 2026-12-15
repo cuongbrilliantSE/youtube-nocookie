@@ -133,6 +133,11 @@ function encodePng(width, height, raw) {
 const outDir = path.join(__dirname, '..', 'public', 'icons');
 fs.mkdirSync(outDir, { recursive: true });
 
+// Rendering takes several seconds; prestart/predev run this on every
+// launch, so skip when the icons are already generated and up to date.
+// Pass --force to regenerate anyway.
+const force = process.argv.includes('--force');
+
 const icons = [
   ['icon-192.png', 192, 0.14],
   ['icon-512.png', 512, 0.14],
@@ -140,7 +145,12 @@ const icons = [
   ['apple-touch-icon.png', 180, 0.14],
 ];
 
+const scriptMtime = fs.statSync(__filename).mtimeMs;
 for (const [name, size, padding] of icons) {
-  fs.writeFileSync(path.join(outDir, name), renderIcon(size, padding));
+  const target = path.join(outDir, name);
+  if (!force && fs.existsSync(target) && fs.statSync(target).mtimeMs >= scriptMtime) {
+    continue;
+  }
+  fs.writeFileSync(target, renderIcon(size, padding));
   console.log('generated public/icons/' + name);
 }
