@@ -22,6 +22,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
     let userUnmutedOnce = false; // after the user unmutes once, later videos may autoplay with sound
     let currentVideoMuted = false; // current embed started muted and still needs the unmute button
+    let autoplayFallbackTimer = null; // audible-autoplay attempt deadline before muted fallback
+    let autoplayAttemptId = 0; // invalidates stale fallback timers when a new video opens
+    let lastPlayerState = -1; // last playerState reported by the embed (-1 unstarted, 1 playing, 3 buffering)
     let currentChannelFilter = null; // name of the channel currently being filtered
     let channelContinuationToken = '';
     let isLoadingMoreChannel = false;
@@ -1623,23 +1626,21 @@ document.addEventListener('DOMContentLoaded', () => {
         // the player starts hidden/off-screen or after the user gesture ends.
         switchView('watch');
         window.scrollTo({ top: 0, behavior: 'instant' });
-        // Use a brand-new iframe element for every video, created inside the
-        // tap handler (the lite-youtube-embed pattern). Reusing an iframe
-        // whose src was previously cleared makes iOS Safari treat the new
-        // load as non-user-initiated and pause audible autoplay.
-        const freshFrame = videoFrame.cloneNode(false);
-        freshFrame.removeAttribute('src');
-        videoFrame.replaceWith(freshFrame);
-        videoFrame = freshFrame;
-        attachVideoFrameHandshake(videoFrame);
-        // iOS Safari blocks audible autoplay in cross-origin iframes even
-        // when the iframe is created inside the tap, so start muted (which
-        // always autoplays) and offer a one-tap unmute button. After the
-        // user unmutes once, try audible autoplay for later videos.
-        currentVideoMuted = !userUnmutedOnce;
         if (unmuteBtn) unmuteBtn.hidden = true;
-        const muteParam = currentVideoMuted ? '&mute=1' : '';
-        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${muteParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        // Hybrid autoplay: try audible autoplay first (after the browser has
+        // painted the visible player, still within the tap's activation
+        // window). If the embed has not started playing shortly after, iOS
+        // blocked it, so fall back to muted autoplay plus the unmute button
+        // instead of leaving the video paused on the play button.
+        const attemptId = ++autoplayAttemptId;
+        lastPlayerState = -1;
+        clearTimeout(autoplayFallbackTimer);
+        currentVideoMuted = false;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (attemptId !== autoplayAttemptId) return;
+            loadVideoFrame(video, false);
+            autoplayFallbackTimer = setTimeout(() => checkAudibleAutoplay(video, attemptId, false), 2500);
+        }));
 
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
@@ -1696,6 +1697,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     attachVideoFrameHandshake(videoFrame);
 
+    function loadVideoFrame(video, muted) {
+        // Brand-new iframe element for every load (lite-youtube-embed pattern).
+        const freshFrame = videoFrame.cloneNode(false);
+        freshFrame.removeAttribute('src');
+        videoFrame.replaceWith(freshFrame);
+        videoFrame = freshFrame;
+        attachVideoFrameHandshake(videoFrame);
+        currentVideoMuted = muted;
+        const muteParam = muted ? '&mute=1' : '';
+        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${muteParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    }
+
+    function checkAudibleAutoplay(video, attemptId, extended) {
+        if (attemptId !== autoplayAttemptId) return;
+        if (lastPlayerState === 1) return; // audible autoplay worked
+        if (lastPlayerState === 3 && !extended) {
+            // Still buffering: give it one more window before falling back.
+            autoplayFallbackTimer = setTimeout(() => checkAudibleAutoplay(video, attemptId, true), 2000);
+            return;
+        }
+        loadVideoFrame(video, true);
+    }
+
     // Auto-advance: when the current video ends, play the first related video.
     window.addEventListener('message', (e) => {
         if (e.source !== videoFrame.contentWindow) return;
@@ -1705,8 +1729,13 @@ document.addEventListener('DOMContentLoaded', () => {
             hasAutoAdvanced = true;
             playNextSuggested();
         }
-        if (data.event === 'infoDelivery' && data.info && data.info.playerState === 1 && currentVideoMuted && unmuteBtn) {
-            unmuteBtn.hidden = false;
+        if (data.event === 'infoDelivery' && data.info && typeof data.info.playerState === 'number') {
+            lastPlayerState = data.info.playerState;
+        }
+        if (data.event === 'infoDelivery' && data.info && data.info.playerState === 1) {
+            clearTimeout(autoplayFallbackTimer);
+            if (!currentVideoMuted) userUnmutedOnce = true;
+            if (currentVideoMuted && unmuteBtn) unmuteBtn.hidden = false;
         }
     });
 
