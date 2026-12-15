@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const miniCloseBtn = document.getElementById('miniCloseBtn');
 
     // Watch view
-    const videoFrame = document.getElementById('videoFrame');
+    let videoFrame = document.getElementById('videoFrame');
     const videoTitle = document.getElementById('videoTitle');
     const channelAvatar = document.getElementById('channelAvatar');
     const channelName = document.getElementById('channelName');
@@ -1620,6 +1620,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // the player starts hidden/off-screen or after the user gesture ends.
         switchView('watch');
         window.scrollTo({ top: 0, behavior: 'instant' });
+        // Use a brand-new iframe element for every video, created inside the
+        // tap handler (the lite-youtube-embed pattern). Reusing an iframe
+        // whose src was previously cleared makes iOS Safari treat the new
+        // load as non-user-initiated and pause audible autoplay.
+        const freshFrame = videoFrame.cloneNode(false);
+        freshFrame.removeAttribute('src');
+        videoFrame.replaceWith(freshFrame);
+        videoFrame = freshFrame;
+        attachVideoFrameHandshake(videoFrame);
         videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 
         videoTitle.textContent = video.title || '';
@@ -1668,11 +1677,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Handshake required for the embedded player to start posting playerState updates.
-    videoFrame.addEventListener('load', () => {
-        try {
-            videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'videoFrame' }), '*');
-        } catch (e) { }
-    });
+    function attachVideoFrameHandshake(frame) {
+        frame.addEventListener('load', () => {
+            try {
+                frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'videoFrame' }), '*');
+            } catch (e) { }
+        });
+    }
+    attachVideoFrameHandshake(videoFrame);
 
     // Auto-advance: when the current video ends, play the first related video.
     window.addEventListener('message', (e) => {
