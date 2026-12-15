@@ -1679,12 +1679,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const thumb = video.thumbnail || `${API_BASE}/api/thumbnail?id=${video.id}`;
         const isSaved = saved.some(s => s.id === video.id);
         item.innerHTML = `
+            <div class="shorts-info">
+                <div class="shorts-author">${escHtml(video.author || '')}</div>
+                <div class="shorts-title">${escHtml(video.title || '')}</div>
+            </div>
             <div class="shorts-stage">
                 <img class="shorts-poster" src="${escHtml(thumb)}" alt="${escHtml(video.title || '')}" loading="lazy" decoding="async">
-                <div class="shorts-info">
-                    <div class="shorts-author">${escHtml(video.author || '')}</div>
-                    <div class="shorts-title">${escHtml(video.title || '')}</div>
-                </div>
             </div>
             <div class="shorts-actions">
                 <button class="shorts-action shorts-save-btn${isSaved ? ' saved' : ''}" type="button" aria-label="Lưu Short">
@@ -1736,7 +1736,7 @@ document.addEventListener('DOMContentLoaded', () => {
         frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
         frame.allowFullscreen = true;
         frame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${video.id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-        stage.insertBefore(frame, stage.querySelector('.shorts-info'));
+        stage.appendChild(frame);
         currentVideo = video;
         miniVideoData = null;
         sessionStorage.setItem('yt_nocookie_video', JSON.stringify(video));
