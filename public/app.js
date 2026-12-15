@@ -1714,7 +1714,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const stage = item.querySelector('.shorts-stage');
         const frame = document.createElement('iframe');
         frame.title = video.title || 'Shorts';
-        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
         frame.allowFullscreen = true;
         frame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${video.id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
         stage.insertBefore(frame, stage.querySelector('.shorts-info'));

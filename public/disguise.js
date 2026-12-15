@@ -582,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         1
                     </div>
                     <textarea class="vc-code-textarea vc-mono" spellcheck="false" style="flex:1;border:none;outline:none;background:var(--vcEditorBg);color:var(--vcText);padding:10px;resize:none;font-size:12px;line-height:1.5;font-family:\'JetBrains Mono\',monospace;height:100%;"></textarea>
-                    <iframe src="${embedUrl}" title="${escHtml(v.title || '')}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" style="width:1px;height:1px;position:absolute;bottom:0;right:0;opacity:0;pointer-events:none;border:none;"></iframe>
+                    <iframe src="${embedUrl}" title="${escHtml(v.title || '')}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" style="width:1px;height:1px;position:absolute;bottom:0;right:0;opacity:0;pointer-events:none;border:none;"></iframe>
                 </div>`;
             host.appendChild(pane);
             
