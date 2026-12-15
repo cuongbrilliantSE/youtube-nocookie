@@ -224,6 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Shorts view
     const shortsFeedEl = document.getElementById('shortsFeed');
     const shortsCloseBtn = document.getElementById('shortsCloseBtn');
+    const shortsSearchBtn = document.getElementById('shortsSearchBtn');
     const shortsPrevBtn = document.getElementById('shortsPrevBtn');
     const shortsNextBtn = document.getElementById('shortsNextBtn');
     let shortsPool = []; // every Short seen in feeds/search/related, for the swipe queue
@@ -1788,6 +1789,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (shortsCloseBtn) shortsCloseBtn.addEventListener('click', () => switchView('home'));
+    if (shortsSearchBtn) shortsSearchBtn.addEventListener('click', () => {
+        switchView('home');
+        if (searchInput) searchInput.focus();
+    });
     if (shortsPrevBtn) shortsPrevBtn.addEventListener('click', () => goToShort(shortsActiveIndex - 1));
     if (shortsNextBtn) shortsNextBtn.addEventListener('click', () => goToShort(shortsActiveIndex + 1));
     document.addEventListener('keydown', e => {
