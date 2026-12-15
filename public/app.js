@@ -4,8 +4,16 @@ document.addEventListener('DOMContentLoaded', () => {
     let view = 'home';
     let query = '';
     let currentVideo = null;
-    let saved = JSON.parse(localStorage.getItem('hush_saved_v1')) || [];
-    let history = JSON.parse(localStorage.getItem('yt_embed_history')) || [];
+    function loadStoredArray(key) {
+        try {
+            const value = JSON.parse(localStorage.getItem(key));
+            return Array.isArray(value) ? value : [];
+        } catch (_) {
+            return [];
+        }
+    }
+    let saved = loadStoredArray('hush_saved_v1');
+    let history = loadStoredArray('yt_embed_history');
     let searchResults = [];
     let isSearching = false;
     let miniVideoData = null;   // video object currently in mini player
@@ -34,7 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let searchChannels = [];
     let searchDidYouMeanText = '';
     let recentSearches = [];
-    try { recentSearches = JSON.parse(localStorage.getItem('yeutube_search_history_v1')) || []; } catch (_) { recentSearches = []; }
+    recentSearches = loadStoredArray('yeutube_search_history_v1');
     let suggestItems = [];
     let suggestActiveIdx = -1;
     let suggestTimer = null;
@@ -93,27 +101,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (views >= 1000000) return (views / 1000000).toFixed(1).replace('.0', '') + 'Tr';
         if (views >= 1000) return (views / 1000).toFixed(1).replace('.0', '') + 'N';
         return String(views);
-    }
-
-    function getDeterministicSubCount(channelName) {
-        if (!channelName) return '1,2 Tr người đăng ký';
-        let hash = 0;
-        for (let i = 0; i < channelName.length; i++) {
-            hash = channelName.charCodeAt(i) + ((hash << 5) - hash);
-        }
-        hash = Math.abs(hash);
-        const minSubs = 10000;
-        const maxSubs = 15000000;
-        const subs = minSubs + (hash % (maxSubs - minSubs));
-        if (subs >= 1000000) {
-            const millions = (subs / 1000000).toFixed(1).replace('.0', '').replace('.', ',');
-            return `${millions} Tr người đăng ký`;
-        } else if (subs >= 1000) {
-            const thousands = Math.floor(subs / 1000);
-            return `${thousands} N người đăng ký`;
-        } else {
-            return `${subs} người đăng ký`;
-        }
     }
 
     function formatFullNumber(num) {
@@ -985,7 +972,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (chan.subscribers) {
                 channelProfileSubs.textContent = chan.subscribers;
             } else {
-                channelProfileSubs.textContent = getDeterministicSubCount(chan.title);
+                channelProfileSubs.textContent = '';
             }
 
             if (chan.avatar) {
@@ -1632,7 +1619,7 @@ document.addEventListener('DOMContentLoaded', () => {
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
 
-        channelSubs.textContent = getDeterministicSubCount(video.author);
+        channelSubs.textContent = '';
 
         const viewsText = video.views ? `${formatFullNumber(video.views)} lượt xem` : '';
         descriptionStats.textContent = [viewsText, video.ago].filter(Boolean).join(' · ');
@@ -1799,8 +1786,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (meta.subscribers) {
             channelSubs.textContent = meta.subscribers;
-        } else if (merged.author) {
-            channelSubs.textContent = getDeterministicSubCount(merged.author);
+        } else {
+            channelSubs.textContent = '';
         }
 
         if (meta.authorAvatar) {

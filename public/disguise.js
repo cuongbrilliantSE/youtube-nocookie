@@ -8,6 +8,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const ACCENT = '#007acc';
     const PROJECT_NAME = 'hush-player';
     const ORIGINAL_TITLE = document.title;
+    const isCapacitorNative =
+        Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        location.protocol === 'capacitor:' ||
+        location.protocol === 'file:' ||
+        (location.hostname === 'localhost' && location.port === '');
+    const API_BASE = isCapacitorNative ? 'https://jolly-mousse-2aec3a.netlify.app' : '';
 
     // ── State ──
     const D = {
@@ -77,8 +83,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function loadPersisted() {
-        try { D.saved = JSON.parse(localStorage.getItem('hush_saved_v1')) || []; } catch (e) { D.saved = []; }
-        try { D.history = JSON.parse(localStorage.getItem('yt_embed_history')) || []; } catch (e) { D.history = []; }
+        try { const v = JSON.parse(localStorage.getItem('hush_saved_v1')); D.saved = Array.isArray(v) ? v : []; } catch (e) { D.saved = []; }
+        try { const v = JSON.parse(localStorage.getItem('yt_embed_history')); D.history = Array.isArray(v) ? v : []; } catch (e) { D.history = []; }
         registerVideos(D.saved);
         registerVideos(D.history);
     }
@@ -100,7 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 title: video.title || '',
                 channel: videoAuthor(video),
                 author: videoAuthor(video),
-                thumbnail: video.thumbnail || `/api/thumbnail?id=${video.id}`,
+                thumbnail: video.thumbnail || `${API_BASE}/api/thumbnail?id=${video.id}`,
                 views: video.views,
                 ago: video.ago,
                 duration: video.duration,
@@ -129,7 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Data fetching ──
     async function runSearch(q) {
         try {
-            const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+            const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}`);
             const data = await res.json();
             return (data.success && data.videos) ? data.videos : [];
         } catch (e) {
@@ -142,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let list = [];
         if (video.id) {
             try {
-                const res = await fetch(`/api/related?id=${encodeURIComponent(video.id)}`);
+                const res = await fetch(`${API_BASE}/api/related?id=${encodeURIComponent(video.id)}`);
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.success) {
@@ -315,7 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (playlistId && !directId) {
             searchDebounce = setTimeout(async () => {
                 try {
-                    const res = await fetch(`/api/playlist?list=${encodeURIComponent(playlistId)}`);
+                    const res = await fetch(`${API_BASE}/api/playlist?list=${encodeURIComponent(playlistId)}`);
                     const data = await res.json();
                     if (D.query.trim() !== trimmed) return;
                     const list = (data && data.success && Array.isArray(data.videos)) ? data.videos : [];
@@ -329,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (directId) {
             D.query = '';
             D.searchResults = [];
-            openFile({ id: directId, title: `Video ${directId}`, author: '', thumbnail: `/api/thumbnail?id=${directId}` });
+            openFile({ id: directId, title: `Video ${directId}`, author: '', thumbnail: `${API_BASE}/api/thumbnail?id=${directId}` });
             return;
         }
         searchDebounce = setTimeout(async () => {

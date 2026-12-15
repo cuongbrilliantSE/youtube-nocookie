@@ -1,3 +1,4 @@
+const { corsHeaders, rateLimit, tooManyRequests } = require('../lib/http');
 const dns = require('dns');
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
@@ -361,14 +362,20 @@ const getSearchContinuationData = async (token) => {
 };
 
 exports.handler = async function (event) {
-  const headers = {
+  const headers = corsHeaders(event, {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-  };
+    'Cache-Control': 'no-store',
+  });
+  const successHeaders = Object.assign({}, headers, {
+    'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+  });
+
+  const retryAfter = rateLimit(event, 'search', 60, 60000);
+  if (retryAfter) return tooManyRequests(event, retryAfter, true);
 
   try {
     const params = event.queryStringParameters || {};
-    const token = params.token;
+    const token = typeof params.token === 'string' && params.token.length <= 8192 ? params.token : null;
 
     if (token) {
       const data = await getSearchContinuationData(token);
@@ -384,7 +391,7 @@ exports.handler = async function (event) {
 
       return {
         statusCode: 200,
-        headers,
+        headers: successHeaders,
         body: JSON.stringify({
           success: true,
           videos,
@@ -393,7 +400,7 @@ exports.handler = async function (event) {
       };
     }
 
-    const query = params.q;
+    const query = typeof params.q === 'string' ? params.q.trim().slice(0, 200) : '';
     if (!query) {
       return {
         statusCode: 400,
@@ -420,7 +427,7 @@ exports.handler = async function (event) {
 
     return {
       statusCode: 200,
-      headers,
+      headers: successHeaders,
       body: JSON.stringify({
         success: true,
         ...parsed,
