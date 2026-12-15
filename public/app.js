@@ -221,6 +221,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const suggestedHeading = document.querySelector('#suggestedCol .suggested-heading');
     const backBtn = document.getElementById('backBtn');
 
+    // Shorts view
+    const shortsFeedEl = document.getElementById('shortsFeed');
+    const shortsCloseBtn = document.getElementById('shortsCloseBtn');
+    const shortsPrevBtn = document.getElementById('shortsPrevBtn');
+    const shortsNextBtn = document.getElementById('shortsNextBtn');
+    let shortsPool = []; // every Short seen in feeds/search/related, for the swipe queue
+    let shortsQueue = [];
+    let shortsActiveIndex = -1;
+    let shortsObserver = null;
+
     // Channel view
     const channelBackBtn = document.getElementById('channelBackBtn');
     const channelBannerWrap = document.getElementById('channelBannerWrap');
@@ -328,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const savedChannelId = sessionStorage.getItem('yt_nocookie_channel_id');
     const savedChannelName = sessionStorage.getItem('yt_nocookie_channel_name');
     const savedPlaylistId = sessionStorage.getItem('yt_nocookie_playlist_id');
-    if (savedView === 'watch' && savedVideoStr) {
+    if ((savedView === 'watch' || savedView === 'shorts') && savedVideoStr) {
         try {
             const savedVideo = JSON.parse(savedVideoStr);
             openWatch(savedVideo, { isRestore: true });
@@ -339,7 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         openChannel(savedChannelId, savedChannelName || 'Kênh');
     } else if (savedView === 'playlist' && savedPlaylistId) {
         openPlaylist(savedPlaylistId);
-    } else if (savedView && savedView !== 'watch') {
+    } else if (savedView && savedView !== 'watch' && savedView !== 'shorts') {
         switchView(savedView);
     } else {
         showHomeDefault();
@@ -451,6 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function switchView(v) {
         const leavingWatch = view === 'watch' && v !== 'watch';
+        if (view === 'shorts' && v !== 'shorts') stopShortsPlayer();
         if (v === 'channel') {
             sessionStorage.setItem('yt_nocookie_prev_view', view);
         }
@@ -1370,8 +1381,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (homeVideosHeading) homeVideosHeading.style.display = 'none';
     }
 
+    function rememberShorts(videos) {
+        if (!Array.isArray(videos)) return;
+        videos.forEach(v => {
+            if (v && v.isShort && v.id && !shortsPool.some(s => s.id === v.id)) shortsPool.push(v);
+        });
+    }
+
     function renderHomeFeed(videos) {
         const list = Array.isArray(videos) ? videos : [];
+        rememberShorts(list);
         const shorts = list.filter(v => v && v.isShort);
         const longVideos = list.filter(v => v && !v.isShort);
 
@@ -1525,6 +1544,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Video Grid ──
     function renderVideoGrid(container, videos) {
+        rememberShorts(videos);
         container.innerHTML = '';
         if (container === videoGrid) {
             const isShortsGrid = Boolean(query && searchFilter === 'shorts' && !currentChannelFilter);
@@ -1600,8 +1620,171 @@ document.addEventListener('DOMContentLoaded', () => {
         return card;
     }
 
+    // ── Shorts vertical player ──
+    function openShorts(video, options = {}) {
+        flushActiveWatchDuration();
+        rememberShorts([video]);
+        shortsQueue = [video, ...shortsPool.filter(s => s.id !== video.id)];
+        shortsActiveIndex = -1;
+        renderShortsFeed();
+        switchView('shorts');
+        if (shortsFeedEl) {
+            shortsFeedEl.scrollTop = 0;
+            shortsFeedEl.focus({ preventScroll: true });
+        }
+        activateShort(0, options);
+        extendShortsQueue(video);
+    }
+
+    function renderShortsFeed() {
+        if (!shortsFeedEl) return;
+        if (shortsObserver) shortsObserver.disconnect();
+        shortsFeedEl.innerHTML = '';
+        shortsQueue.forEach((video, index) => {
+            shortsFeedEl.appendChild(createShortsItem(video, index));
+        });
+        shortsObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+                    activateShort(Number(entry.target.dataset.index));
+                }
+            });
+        }, { root: shortsFeedEl, threshold: [0.6] });
+        shortsFeedEl.querySelectorAll('.shorts-item').forEach(el => shortsObserver.observe(el));
+    }
+
+    function createShortsItem(video, index) {
+        const item = document.createElement('div');
+        item.className = 'shorts-item';
+        item.dataset.index = String(index);
+        const thumb = video.thumbnail || `${API_BASE}/api/thumbnail?id=${video.id}`;
+        const isSaved = saved.some(s => s.id === video.id);
+        item.innerHTML = `
+            <div class="shorts-stage">
+                <img class="shorts-poster" src="${escHtml(thumb)}" alt="${escHtml(video.title || '')}" loading="lazy" decoding="async">
+                <div class="shorts-info">
+                    <div class="shorts-author">${escHtml(video.author || '')}</div>
+                    <div class="shorts-title">${escHtml(video.title || '')}</div>
+                </div>
+            </div>
+            <div class="shorts-actions">
+                <button class="shorts-action shorts-save-btn${isSaved ? ' saved' : ''}" type="button" aria-label="Lưu Short">
+                    <span class="shorts-action-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                    </span>
+                    <span>${isSaved ? 'Đã lưu' : 'Lưu'}</span>
+                </button>
+                <button class="shorts-action shorts-copy-btn" type="button" aria-label="Sao chép liên kết riêng tư">
+                    <span class="shorts-action-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    </span>
+                    <span>Chia sẻ</span>
+                </button>
+            </div>`;
+        item.querySelector('.shorts-save-btn').addEventListener('click', e => {
+            e.stopPropagation();
+            toggleSaved(video);
+            const nowSaved = saved.some(s => s.id === video.id);
+            e.currentTarget.classList.toggle('saved', nowSaved);
+            e.currentTarget.querySelector('span:last-child').textContent = nowSaved ? 'Đã lưu' : 'Lưu';
+        });
+        item.querySelector('.shorts-copy-btn').addEventListener('click', async e => {
+            e.stopPropagation();
+            const label = e.currentTarget.querySelector('span:last-child');
+            try {
+                await navigator.clipboard.writeText(`${location.origin}${location.pathname}?v=${video.id}`);
+                label.textContent = 'Đã chép';
+            } catch (_) {
+                label.textContent = 'Lỗi chép';
+            }
+            setTimeout(() => { label.textContent = 'Chia sẻ'; }, 1600);
+        });
+        return item;
+    }
+
+    function activateShort(index, options = {}) {
+        if (!shortsFeedEl || index < 0 || index >= shortsQueue.length) return;
+        if (index === shortsActiveIndex && shortsFeedEl.querySelector('.shorts-item iframe')) return;
+        // Stop the previous Short by removing its iframe.
+        shortsFeedEl.querySelectorAll('.shorts-item iframe').forEach(frame => frame.remove());
+        shortsActiveIndex = index;
+        const video = shortsQueue[index];
+        const item = shortsFeedEl.querySelector(`.shorts-item[data-index="${index}"]`);
+        if (!item) return;
+        const stage = item.querySelector('.shorts-stage');
+        const frame = document.createElement('iframe');
+        frame.title = video.title || 'Shorts';
+        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        frame.allowFullscreen = true;
+        frame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${video.id}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        stage.insertBefore(frame, stage.querySelector('.shorts-info'));
+        currentVideo = video;
+        miniVideoData = null;
+        sessionStorage.setItem('yt_nocookie_video', JSON.stringify(video));
+        watchStartTime = Date.now();
+        activeWatchSession = { id: video.id, startedAt: watchStartTime };
+        if (!options.isRestore) addToHistory(video);
+        if (index >= shortsQueue.length - 2) extendShortsQueue(video);
+    }
+
+    function goToShort(index) {
+        if (!shortsFeedEl) return;
+        const clamped = Math.max(0, Math.min(index, shortsQueue.length - 1));
+        const item = shortsFeedEl.querySelector(`.shorts-item[data-index="${clamped}"]`);
+        if (item) item.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    async function extendShortsQueue(seedVideo) {
+        try {
+            let extra = [];
+            const relRes = await fetch(`${API_BASE}/api/related?id=${encodeURIComponent(seedVideo.id)}&hl=vi&gl=VN`);
+            if (relRes.ok) {
+                const relData = await relRes.json();
+                if (relData && Array.isArray(relData.videos)) extra = relData.videos.filter(v => v && v.isShort);
+            }
+            if (extra.length < 4) {
+                const searchRes = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent('shorts')}&hl=vi&gl=VN&filter=shorts`);
+                if (searchRes.ok) {
+                    const searchData = await searchRes.json();
+                    if (searchData && Array.isArray(searchData.videos)) {
+                        extra = extra.concat(searchData.videos.filter(v => v && v.isShort));
+                    }
+                }
+            }
+            rememberShorts(extra);
+            const fresh = extra.filter(v => !shortsQueue.some(s => s.id === v.id));
+            if (!fresh.length || view !== 'shorts') return;
+            const startIndex = shortsQueue.length;
+            shortsQueue = shortsQueue.concat(fresh);
+            fresh.forEach((video, i) => {
+                const el = createShortsItem(video, startIndex + i);
+                shortsFeedEl.appendChild(el);
+                if (shortsObserver) shortsObserver.observe(el);
+            });
+        } catch (_) { }
+    }
+
+    function stopShortsPlayer() {
+        if (shortsFeedEl) shortsFeedEl.querySelectorAll('iframe').forEach(frame => frame.remove());
+        shortsActiveIndex = -1;
+    }
+
+    if (shortsCloseBtn) shortsCloseBtn.addEventListener('click', () => switchView('home'));
+    if (shortsPrevBtn) shortsPrevBtn.addEventListener('click', () => goToShort(shortsActiveIndex - 1));
+    if (shortsNextBtn) shortsNextBtn.addEventListener('click', () => goToShort(shortsActiveIndex + 1));
+    document.addEventListener('keydown', e => {
+        if (view !== 'shorts') return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); goToShort(shortsActiveIndex + 1); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); goToShort(shortsActiveIndex - 1); }
+        if (e.key === 'Escape') switchView('home');
+    });
+
     // ── Watch View ──
     function openWatch(video, options = {}) {
+        if (video && video.isShort && !options.forceWatch && !options.playlistContext) {
+            openShorts(video, options);
+            return;
+        }
         flushActiveWatchDuration();
         if (options.playlistContext) {
             activePlaylistContext = options.playlistContext;
