@@ -16,6 +16,7 @@ const filesToCheck = [
   path.join(root, 'server.js'),
   ...listJsFiles(path.join(root, 'public')),
   ...listJsFiles(path.join(root, 'netlify', 'functions')),
+  ...listJsFiles(path.join(root, 'netlify', 'lib')),
 ];
 
 let failed = false;
