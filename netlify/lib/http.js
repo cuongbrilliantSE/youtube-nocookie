@@ -1,17 +1,14 @@
 'use strict';
 
-// Shared helpers for the Netlify Functions backing yeutube.xyz and the
-// Capacitor apps. Keep this dependency-free: functions are bundled as-is.
+// Shared helpers for the Netlify Functions backing yeutube.xyz.
+// The project is web-only now (mobile use is via Add to Home Screen), so
+// no localhost / native WebView origins are allowed. Keep this
+// dependency-free: functions are bundled as-is.
 
 const ALLOWED_ORIGINS = new Set([
   'https://yeutube.xyz',
   'https://www.yeutube.xyz',
   'https://jolly-mousse-2aec3a.netlify.app',
-  // Capacitor / Ionic WebView origins (Android + iOS).
-  'capacitor://localhost',
-  'ionic://localhost',
-  'http://localhost',
-  'https://localhost',
 ]);
 
 function requestOrigin(event) {
