@@ -2253,3 +2253,52 @@ button, a, .video-card, .nav-item, .rec-chip {
     .shorts-action { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
     .shorts-action-icon { background: rgba(0, 0, 0, 0.45); color: #fff; }
 }
+
+/* Shorts mobile polish: true full-screen like the YouTube app */
+@media (max-width: 900px) {
+    .shorts-shell {
+        z-index: 2000;
+    }
+
+    .shorts-close-btn {
+        top: calc(8px + env(safe-area-inset-top));
+        left: 6px;
+        width: auto;
+        height: 44px;
+        padding: 0 10px 0 4px;
+        gap: 2px;
+        border-radius: 999px;
+        background: transparent;
+        font-size: 19px;
+        font-weight: 700;
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    .shorts-stage iframe {
+        width: max(100vw, calc(100dvh * 9 / 16));
+        height: max(100dvh, calc(100vw * 16 / 9));
+        left: 50%;
+        top: 50%;
+        right: auto;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+    }
+
+    .shorts-info {
+        left: 14px;
+        right: 86px;
+        bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    .shorts-actions {
+        right: 8px;
+        bottom: calc(104px + env(safe-area-inset-bottom));
+        gap: 18px;
+    }
+
+    .shorts-action-icon {
+        width: 48px;
+        height: 48px;
+        background: rgba(0, 0, 0, 0.35);
+    }
+}
