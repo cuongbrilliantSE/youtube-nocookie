@@ -446,6 +446,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 goHome();
                 return;
             }
+            if (target === 'shorts') {
+                closeMobileNav();
+                openShortsHome();
+                return;
+            }
             searchInput.value = '';
             query = '';
             currentChannelFilter = null;
@@ -1621,6 +1626,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ── Shorts vertical player ──
+    async function openShortsHome() {
+        if (!shortsPool.length) {
+            try {
+                const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent('shorts')}&hl=vi&gl=VN&filter=shorts`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && Array.isArray(data.videos)) rememberShorts(data.videos);
+                }
+            } catch (_) { }
+        }
+        if (shortsPool.length) openShorts(shortsPool[0]);
+    }
+
     function openShorts(video, options = {}) {
         flushActiveWatchDuration();
         rememberShorts([video]);
