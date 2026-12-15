@@ -376,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
     channelBackBtn.addEventListener('click', () => {
         const prevVideoStr = sessionStorage.getItem('yt_nocookie_video');
         const prevView = sessionStorage.getItem('yt_nocookie_prev_view') || 'home';
-        if (prevView === 'watch' && prevVideoStr) {
+        if ((prevView === 'watch' || prevView === 'shorts') && prevVideoStr) {
             try {
                 openWatch(JSON.parse(prevVideoStr));
             } catch (e) {
@@ -1680,7 +1680,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const isSaved = saved.some(s => s.id === video.id);
         item.innerHTML = `
             <div class="shorts-info">
-                <div class="shorts-author">${escHtml(video.author || '')}</div>
+                <div class="shorts-author" role="button" tabindex="0" title="Vào kênh">${escHtml(video.author || '')}</div>
                 <div class="shorts-title">${escHtml(video.title || '')}</div>
             </div>
             <div class="shorts-stage">
@@ -1700,6 +1700,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span>Chia sẻ</span>
                 </button>
             </div>`;
+        const authorEl = item.querySelector('.shorts-author');
+        const goChannel = e => {
+            e.stopPropagation();
+            if (video.author) openChannel(video.authorUrl, video.author);
+        };
+        authorEl.addEventListener('click', goChannel);
+        authorEl.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goChannel(e); }
+        });
         item.querySelector('.shorts-save-btn').addEventListener('click', e => {
             e.stopPropagation();
             toggleSaved(video);

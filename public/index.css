@@ -2386,3 +2386,12 @@ button, a, .video-card, .nav-item, .rec-chip {
         height: min(100%, calc((100vw - 760px) * 16 / 9));
     }
 }
+
+.shorts-author {
+    cursor: pointer;
+    width: fit-content;
+}
+
+.shorts-author:hover {
+    text-decoration: underline;
+}
