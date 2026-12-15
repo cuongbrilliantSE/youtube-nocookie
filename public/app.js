@@ -20,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
+    let userUnmutedOnce = false; // after the user unmutes once, later videos may autoplay with sound
+    let currentVideoMuted = false; // current embed started muted and still needs the unmute button
     let currentChannelFilter = null; // name of the channel currently being filtered
     let channelContinuationToken = '';
     let isLoadingMoreChannel = false;
@@ -205,6 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Watch view
     let videoFrame = document.getElementById('videoFrame');
+    const unmuteBtn = document.getElementById('unmuteBtn');
     const videoTitle = document.getElementById('videoTitle');
     const channelAvatar = document.getElementById('channelAvatar');
     const channelName = document.getElementById('channelName');
@@ -507,7 +510,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const startParam = elapsed > 2 ? `&start=${elapsed}` : '';
         miniPlayerTitle.textContent = miniVideoData.title || '';
         miniPlayer.style.display = 'block';
-        miniFrame.src = `https://www.youtube-nocookie.com/embed/${miniVideoData.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1`;
+        miniFrame.src = `https://www.youtube-nocookie.com/embed/${miniVideoData.id}?autoplay=1&mute=1${startParam}&rel=0&modestbranding=1&playsinline=1`;
         videoFrame.src = ''; // dừng iframe chính
     }
 
@@ -1629,7 +1632,14 @@ document.addEventListener('DOMContentLoaded', () => {
         videoFrame.replaceWith(freshFrame);
         videoFrame = freshFrame;
         attachVideoFrameHandshake(videoFrame);
-        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        // iOS Safari blocks audible autoplay in cross-origin iframes even
+        // when the iframe is created inside the tap, so start muted (which
+        // always autoplays) and offer a one-tap unmute button. After the
+        // user unmutes once, try audible autoplay for later videos.
+        currentVideoMuted = !userUnmutedOnce;
+        if (unmuteBtn) unmuteBtn.hidden = true;
+        const muteParam = currentVideoMuted ? '&mute=1' : '';
+        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${muteParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
@@ -1695,7 +1705,24 @@ document.addEventListener('DOMContentLoaded', () => {
             hasAutoAdvanced = true;
             playNextSuggested();
         }
+        if (data.event === 'infoDelivery' && data.info && data.info.playerState === 1 && currentVideoMuted && unmuteBtn) {
+            unmuteBtn.hidden = false;
+        }
     });
+
+    if (unmuteBtn) {
+        unmuteBtn.addEventListener('click', () => {
+            try {
+                const cmd = (func, args = []) => videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+                cmd('unMute');
+                cmd('setVolume', [100]);
+                cmd('playVideo');
+            } catch (e) { }
+            userUnmutedOnce = true;
+            currentVideoMuted = false;
+            unmuteBtn.hidden = true;
+        });
+    }
 
     function playNextSuggested() {
         if (activePlaylistContext && Array.isArray(activePlaylistContext.videos) && activePlaylistContext.videos.length > 0 && currentVideo) {
