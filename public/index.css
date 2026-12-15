@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap');
-
 /* ──────── Design Tokens ──────── */
 :root {
     --accent: #3FCFC0;
@@ -53,6 +51,7 @@ body {
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
+    min-height: 100dvh;
     transition: background var(--transition), color var(--transition);
     overflow-x: hidden;
 }
@@ -80,12 +79,14 @@ img { display: block; }
 .app-shell {
     display: flex;
     min-height: 100vh;
+    min-height: 100dvh;
 }
 
 /* ──────── Sidebar ──────── */
 .sidebar {
     width: var(--sidebar-width);
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--bgElevated);
     border-right: 1px solid var(--border);
     display: flex;
@@ -254,6 +255,7 @@ img { display: block; }
     flex-direction: column;
     min-width: 0;
     min-height: 100vh;
+    min-height: 100dvh;
 }
 
 /* ──────── Top Bar ──────── */
@@ -1948,5 +1950,91 @@ img { display: block; }
     }
     .home-shorts-row .video-card.short-card {
         flex: 0 0 146px;
+    }
+}
+
+/* ──────── Mobile / Add to Home Screen smoothness ──────── */
+html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+}
+
+button, a, .video-card, .nav-item, .rec-chip {
+    touch-action: manipulation;
+}
+
+/* Skip rendering off-screen cards in long grids until they approach the
+   viewport; keeps scrolling cheap on phones. */
+.video-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+}
+
+/* Standalone (home-screen) mode: keep UI clear of the notch/home bar. */
+@media (display-mode: standalone) {
+    .top-bar {
+        padding-top: env(safe-area-inset-top);
+        height: calc(var(--topbar-height) + env(safe-area-inset-top));
+    }
+
+    .sidebar {
+        padding-top: calc(24px + env(safe-area-inset-top));
+        padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    }
+
+    .content-area {
+        padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+
+    .mini-player {
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        right: calc(24px + env(safe-area-inset-right));
+    }
+}
+
+@media (max-width: 900px) {
+    .top-bar {
+        padding-left: calc(12px + env(safe-area-inset-left));
+        padding-right: calc(12px + env(safe-area-inset-right));
+    }
+
+    .mini-player {
+        width: min(300px, calc(100vw - 24px));
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        right: calc(12px + env(safe-area-inset-right));
+    }
+}
+
+@media (max-width: 600px) {
+    /* 16px prevents iOS Safari from auto-zooming when the search box is
+       focused, which otherwise makes the whole layout jump. */
+    .search-wrap input {
+        font-size: 16px;
+    }
+}
+
+/* Touch devices: no sticky hover lift, no expensive backdrop blur. */
+@media (hover: none) {
+    .video-card:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    .video-card:hover .card-thumb-wrap img {
+        transform: none;
+    }
+
+    .search-suggest-box,
+    .duration-badge,
+    .live-badge {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
     }
 }

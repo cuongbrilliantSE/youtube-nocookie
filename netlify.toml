@@ -1,5 +1,5 @@
 [build]
-  command = "node scripts/check.js"
+  command = "node scripts/generate-icons.js && node scripts/check.js"
   publish = "public"
   functions = "netlify/functions"
 
@@ -51,5 +51,12 @@
   to = "/.netlify/functions/playlist"
   status = 200
 
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
 
-
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
