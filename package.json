@@ -10,7 +10,10 @@
     "postinstall": "patch-package",
     "cap:sync": "cap sync",
     "cap:open:android": "cap open android",
-    "cap:open:ios": "cap open ios"
+    "cap:open:ios": "cap open ios",
+    "icons": "node scripts/generate-icons.js",
+    "prestart": "node scripts/generate-icons.js",
+    "predev": "node scripts/generate-icons.js"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",

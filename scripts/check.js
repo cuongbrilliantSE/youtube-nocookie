@@ -34,6 +34,18 @@ for (const filePath of filesToCheck) {
   }
 }
 
+const manifestPath = path.join(root, 'public', 'manifest.webmanifest');
+try {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (!manifest.name || !Array.isArray(manifest.icons) || manifest.icons.length === 0) {
+    throw new Error('manifest is missing name/icons');
+  }
+  console.log('OK: public/manifest.webmanifest');
+} catch (err) {
+  console.error(`Invalid manifest: ${err.message}`);
+  failed = true;
+}
+
 const indexHtml = path.join(root, 'public', 'index.html');
 if (!fs.existsSync(indexHtml)) {
   console.error('Missing required file: public/index.html');
