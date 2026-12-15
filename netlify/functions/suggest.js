@@ -1,18 +1,21 @@
+const { corsHeaders, rateLimit, tooManyRequests } = require('../lib/http');
 const dns = require('dns');
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
 }
 
 exports.handler = async function (event) {
-  const headers = {
+  const headers = corsHeaders(event, {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
     'Cache-Control': 'public, max-age=300',
-  };
+  });
+
+  const retryAfter = rateLimit(event, 'suggest', 120, 60000);
+  if (retryAfter) return tooManyRequests(event, retryAfter, true);
 
   try {
     const params = event.queryStringParameters || {};
-    const q = (params.q || '').trim();
+    const q = (params.q || '').trim().slice(0, 200);
     if (!q) {
       return {
         statusCode: 200,

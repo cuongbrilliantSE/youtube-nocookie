@@ -1,14 +1,27 @@
+const { corsHeaders, rateLimit, tooManyRequests } = require('../lib/http');
 const dns = require('dns');
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
 }
 
 exports.handler = async function (event, context) {
+  const headers = corsHeaders(event, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+  });
+  const successHeaders = Object.assign({}, headers, {
+    'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+  });
+
+  const retryAfter = rateLimit(event, 'channel', 60, 60000);
+  if (retryAfter) return tooManyRequests(event, retryAfter, true);
+
   try {
-    const token = event.queryStringParameters.token;
+    const params = event.queryStringParameters || {};
+    const token = typeof params.token === 'string' && params.token.length <= 8192 ? params.token : null;
     if (token) {
-      const passedChannelId = event.queryStringParameters.id || '';
-      const passedChannelName = event.queryStringParameters.name || '';
+      const passedChannelId = (params.id || '').slice(0, 200);
+      const passedChannelName = (params.name || '').slice(0, 200);
       const data = await getChannelContinuationData(token);
       let items = [];
       if (data.onResponseReceivedActions && data.onResponseReceivedActions[0] && data.onResponseReceivedActions[0].appendContinuationItemsAction) {
@@ -108,10 +121,7 @@ exports.handler = async function (event, context) {
       
       return {
         statusCode: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*',
-        },
+        headers: successHeaders,
         body: JSON.stringify({
           success: true,
           videos,
@@ -120,11 +130,11 @@ exports.handler = async function (event, context) {
       };
     }
 
-    const id = event.queryStringParameters.id;
+    const id = typeof params.id === 'string' ? params.id.trim().slice(0, 200) : '';
     if (!id) {
       return {
         statusCode: 400,
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ error: 'Missing channel id or token parameter' }),
       };
     }
@@ -136,7 +146,7 @@ exports.handler = async function (event, context) {
     }
 
     // 2. Fetch from InnerTube
-    const tabType = event.queryStringParameters.tab === 'shorts' ? 'shorts' : 'videos';
+    const tabType = params.tab === 'shorts' ? 'shorts' : 'videos';
     const data = await getChannelData(channelId, tabType);
 
     // 3. Parse InnerTube response
@@ -244,7 +254,7 @@ exports.handler = async function (event, context) {
       }
     }
 
-    const requestedSort = ((event.queryStringParameters && event.queryStringParameters.sort) || 'latest').toLowerCase();
+    const requestedSort = (params.sort || 'latest').toLowerCase();
     if (requestedSort !== 'latest' && sortTokens[requestedSort]) {
       const sortedData = await getChannelContinuationData(sortTokens[requestedSort]);
       const actions = sortedData.onResponseReceivedActions || [];
@@ -355,10 +365,7 @@ exports.handler = async function (event, context) {
 
     return {
       statusCode: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-      },
+      headers: successHeaders,
       body: JSON.stringify({
         success: true,
         channel: {
@@ -377,7 +384,7 @@ exports.handler = async function (event, context) {
     console.error('Channel error:', error);
     return {
       statusCode: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ error: 'Failed to fetch channel data' }),
     };
   }

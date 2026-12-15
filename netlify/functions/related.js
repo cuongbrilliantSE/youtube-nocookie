@@ -1,3 +1,4 @@
+const { corsHeaders, rateLimit, tooManyRequests } = require('../lib/http');
 const dns = require('dns');
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
@@ -352,10 +353,16 @@ const parseWatchVideoInfo = (data, videoId) => {
 };
 
 exports.handler = async function (event) {
-  const headers = {
+  const headers = corsHeaders(event, {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-  };
+    'Cache-Control': 'no-store',
+  });
+  const successHeaders = Object.assign({}, headers, {
+    'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+  });
+
+  const retryAfter = rateLimit(event, 'related', 60, 60000);
+  if (retryAfter) return tooManyRequests(event, retryAfter, true);
 
   try {
     const params = event.queryStringParameters || {};
@@ -363,6 +370,9 @@ exports.handler = async function (event) {
     const gl = params.gl || 'VN';
 
     if (params.token) {
+      if (typeof params.token !== 'string' || params.token.length > 8192) {
+        return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid continuation token' }) };
+      }
       const data = await fetchWatchNext({ continuation: params.token }, hl, gl);
       const items =
         (data.onResponseReceivedEndpoints &&
@@ -373,7 +383,7 @@ exports.handler = async function (event) {
       const parsed = parseRelatedItems(items);
       return {
         statusCode: 200,
-        headers,
+        headers: successHeaders,
         body: JSON.stringify({ success: true, ...parsed }),
       };
     }
@@ -400,7 +410,7 @@ exports.handler = async function (event) {
     const video = parseWatchVideoInfo(data, id);
     return {
       statusCode: 200,
-      headers,
+      headers: successHeaders,
       body: JSON.stringify({ success: true, video, ...parsed }),
     };
   } catch (error) {
