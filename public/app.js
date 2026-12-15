@@ -505,9 +505,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function activateMiniPlayer() {
         const elapsed = watchStartTime ? Math.floor((Date.now() - watchStartTime) / 1000) : 0;
         const startParam = elapsed > 2 ? `&start=${elapsed}` : '';
-        miniFrame.src = `https://www.youtube-nocookie.com/embed/${miniVideoData.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1`;
         miniPlayerTitle.textContent = miniVideoData.title || '';
         miniPlayer.style.display = 'block';
+        miniFrame.src = `https://www.youtube-nocookie.com/embed/${miniVideoData.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1`;
         videoFrame.src = ''; // dừng iframe chính
     }
 
@@ -1614,6 +1614,12 @@ document.addEventListener('DOMContentLoaded', () => {
         watchStartTime = Date.now();
         activeWatchSession = { id: video.id, startedAt: watchStartTime };
         hasAutoAdvanced = false;
+        // Show the watch view and scroll the player into view BEFORE assigning
+        // the iframe src, synchronously within the tap that opened the video.
+        // Mobile browsers (especially iOS Safari) pause audible autoplay when
+        // the player starts hidden/off-screen or after the user gesture ends.
+        switchView('watch');
+        window.scrollTo({ top: 0, behavior: 'instant' });
         videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 
         videoTitle.textContent = video.title || '';
@@ -1658,9 +1664,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!options.isRestore) {
             addToHistory(video);
         }
-        switchView('watch');
         loadSuggested(video);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // Handshake required for the embedded player to start posting playerState updates.
