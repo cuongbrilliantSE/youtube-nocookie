@@ -8,9 +8,10 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const BG = [0x12, 0x14, 0x1a];
-const HEART = [0x3f, 0xcf, 0xc0];
-const PLAY = [0x12, 0x14, 0x1a];
+const BG = [0x07, 0x08, 0x0a];
+const TILE = [0xf4, 0xf6, 0xf8];
+const HEART = [0x0a, 0x0b, 0x0d];
+const PLAY = [0xf4, 0xf6, 0xf8];
 
 // Heart outline from the classic parametric curve, normalized to a
 // roughly [-1, 1] x [-1, 1] box.
@@ -64,7 +65,14 @@ function renderIcon(size, padding) {
       const hx = nx / (scale * 2) * 2 * 0.5 + 0;
       const hy = ny / (scale * 2) * 2 * 0.5 - 0.04;
       let color = BG;
-      if (pointInPolygon(hx / 0.92, hy / 0.92, heart)) {
+      const tileHalf = 1 - padding;
+      const corner = tileHalf * 0.5;
+      const qx = Math.max(Math.abs(nx) - (tileHalf - corner), 0);
+      const qy = Math.max(Math.abs(ny) - (tileHalf - corner), 0);
+      if (qx * qx + qy * qy <= corner * corner && Math.abs(nx) <= tileHalf && Math.abs(ny) <= tileHalf) {
+        color = TILE;
+      }
+      if (pointInPolygon(hx / 0.78, hy / 0.78, heart)) {
         color = pointInPolygon(nx, ny, play) ? PLAY : HEART;
       }
       const idx = (Math.floor(py / ss) * size + Math.floor(px / ss)) * 3;
