@@ -402,6 +402,14 @@ exports.handler = async function (event, context) {
   }
 };
 
+function playlistThumbnailPath(thumbUrl) {
+  // Playlist covers live on i.ytimg.com, which the image proxy does not
+  // allowlist; route them through the thumbnail endpoint like videos.
+  const match = /\/vi\/([a-zA-Z0-9_-]{11})\//.exec(thumbUrl || '');
+  if (match) return `/api/thumbnail?id=${match[1]}`;
+  return thumbUrl ? `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}` : '';
+}
+
 function parseChannelPlaylistLockup(lockup) {
   if (!lockup || !lockup.contentId) return null;
   const isPlaylist = lockup.contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST' ||
@@ -427,7 +435,7 @@ function parseChannelPlaylistLockup(lockup) {
   return {
     id: lockup.contentId,
     title,
-    thumbnail: thumbUrl ? `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}` : '',
+    thumbnail: playlistThumbnailPath(thumbUrl),
     countText,
   };
 }
