@@ -2596,3 +2596,34 @@ button, a, .video-card, .nav-item, .rec-chip {
 [data-theme="dark"] .logo-mark svg polygon {
     fill: #f4f6f8;
 }
+
+/* Flexible search bar like YouTube: grows/shrinks with the window,
+   centered on desktop, full width on mobile, expands a touch on focus */
+.top-bar {
+    justify-content: center;
+}
+
+.search-wrap {
+    flex: 1 1 auto;
+    width: min(720px, 100%);
+    max-width: 720px;
+    min-width: 0;
+    margin-inline: auto;
+    transition: max-width 0.25s ease;
+}
+
+.search-wrap:focus-within {
+    max-width: 780px;
+}
+
+@media (max-width: 900px) {
+    .top-bar {
+        justify-content: flex-start;
+    }
+
+    .search-wrap,
+    .search-wrap:focus-within {
+        max-width: none;
+        margin-inline: 0;
+    }
+}
