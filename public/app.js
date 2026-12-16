@@ -1615,7 +1615,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </button>
             </div>
             <div class="card-meta">
-                <div class="card-avatar" style="background:${color}">${escHtml(initials)}</div>
+                <div class="card-avatar" style="background:${color}${video.authorAvatar ? `;background-image:url('${escHtml(video.authorAvatar.startsWith('http') ? video.authorAvatar : API_BASE + video.authorAvatar)}');background-size:cover;background-position:center` : ''}">${video.authorAvatar ? '' : escHtml(initials)}</div>
                 <div class="card-info">
                     <div class="card-title" title="${escHtml(video.title)}">${escHtml(video.title)}</div>
                     ${video.author ? `<div class="card-channel">${escHtml(video.author)}</div>` : ''}
