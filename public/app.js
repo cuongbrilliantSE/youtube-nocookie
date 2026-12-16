@@ -887,7 +887,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function setActiveChannelTab(tab) {
-        currentChannelTab = tab === 'shorts' ? 'shorts' : 'videos';
+        currentChannelTab = ['shorts', 'playlists'].includes(tab) ? tab : 'videos';
         if (channelTabs) {
             channelTabs.querySelectorAll('.channel-tab').forEach(btn => {
                 const isActive = btn.dataset.tab === currentChannelTab;
@@ -897,6 +897,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (channelGrid) {
             channelGrid.classList.toggle('shorts-grid', currentChannelTab === 'shorts');
+        }
+        if (channelSortBar) {
+            channelSortBar.style.display = currentChannelTab === 'playlists' ? 'none' : '';
         }
     }
 
@@ -915,7 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
         channelTabs.addEventListener('click', (e) => {
             const btn = e.target.closest('.channel-tab');
             if (!btn) return;
-            const tab = btn.dataset.tab === 'shorts' ? 'shorts' : 'videos';
+            const tab = ['shorts', 'playlists'].includes(btn.dataset.tab) ? btn.dataset.tab : 'videos';
             if (tab === currentChannelTab) return;
             const targetId = currentChannelId || currentChannelIdentifier;
             if (!targetId) return;
@@ -985,6 +988,10 @@ document.addEventListener('DOMContentLoaded', () => {
             sessionStorage.setItem('yt_nocookie_channel_id', chan.id);
             sessionStorage.setItem('yt_nocookie_channel_name', chan.title);
 
+            const playlistsTabBtn = document.getElementById('channelPlaylistsTab');
+            if (playlistsTabBtn) {
+                playlistsTabBtn.style.display = chan.hasPlaylists ? '' : 'none';
+            }
             channelProfileTitle.textContent = chan.title || authorName || 'Kênh';
             if (chan.subscribers) {
                 channelProfileSubs.textContent = chan.subscribers;
@@ -1004,7 +1011,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 channelBannerWrap.style.display = 'none';
             }
 
-            if (data.videos && data.videos.length > 0) {
+            if (tab === 'playlists' && data.playlists && data.playlists.length > 0) {
+                data.playlists.forEach(pl => {
+                    channelGrid.appendChild(createPlaylistCard(pl, chan.title));
+                });
+                channelContinuationToken = '';
+            } else if (data.videos && data.videos.length > 0) {
                 data.videos.forEach(video => {
                     channelGrid.appendChild(createVideoCard(video));
                 });
@@ -1012,7 +1024,9 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 const emptyText = tab === 'shorts'
                     ? 'Kênh này chưa có video Shorts nào.'
-                    : 'Kênh này chưa có video nào.';
+                    : (tab === 'playlists'
+                        ? 'Kênh này chưa có danh sách phát nào.'
+                        : 'Kênh này chưa có video nào.');
                 channelGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--textFaint); padding: 40px 0;">${emptyText}</p>`;
                 channelContinuationToken = '';
             }
@@ -1558,6 +1572,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (!videos || videos.length === 0) return;
         videos.forEach(video => container.appendChild(createVideoCard(video)));
+    }
+
+
+    function createPlaylistCard(playlist, channelTitle) {
+        const card = document.createElement('div');
+        card.className = 'video-card playlist-card';
+        const thumb = playlist.thumbnail ? `${API_BASE}${playlist.thumbnail}` : '';
+        card.innerHTML = `
+            <div class="card-thumb-wrap">
+                ${thumb ? `<img src="${escHtml(thumb)}" alt="${escHtml(playlist.title || '')}" loading="lazy" decoding="async">` : ''}
+                ${playlist.countText ? `<span class="duration-badge">${escHtml(playlist.countText)}</span>` : ''}
+            </div>
+            <div class="card-meta">
+                <div class="card-info">
+                    <div class="card-title" title="${escHtml(playlist.title || '')}">${escHtml(playlist.title || '')}</div>
+                    <div class="card-stats">Danh sách phát${channelTitle ? ` · ${escHtml(channelTitle)}` : ''}</div>
+                </div>
+            </div>`;
+        card.addEventListener('click', () => openPlaylist(playlist.id));
+        return card;
     }
 
     function createVideoCard(video) {

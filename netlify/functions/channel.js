@@ -146,7 +146,7 @@ exports.handler = async function (event, context) {
     }
 
     // 2. Fetch from InnerTube
-    const tabType = params.tab === 'shorts' ? 'shorts' : 'videos';
+    const tabType = params.tab === 'shorts' ? 'shorts' : (params.tab === 'playlists' ? 'playlists' : 'videos');
     const data = await getChannelData(channelId, tabType);
 
     // 3. Parse InnerTube response
@@ -208,6 +208,12 @@ exports.handler = async function (event, context) {
 
     // Extract videos from selected Tab content
     const allTabs = (data.contents && data.contents.twoColumnBrowseResultsRenderer && data.contents.twoColumnBrowseResultsRenderer.tabs) || [];
+    const hasPlaylists = allTabs.some(t =>
+      t.tabRenderer && (
+        /danh sách phát|playlists/i.test((t.tabRenderer.title || '').trim()) ||
+        /\/playlists$/i.test(t.tabRenderer.endpoint?.commandMetadata?.webCommandMetadata?.url || '')
+      )
+    );
     const hasShorts = allTabs.some(t =>
       t.tabRenderer && (
         /^shorts$/i.test((t.tabRenderer.title || '').trim()) ||
@@ -271,13 +277,17 @@ exports.handler = async function (event, context) {
     }
 
     const videos = [];
+    const playlists = [];
     for (const item of items) {
       const richContent = item.richItemRenderer && item.richItemRenderer.content;
       const v = (richContent && richContent.videoRenderer) || item.videoRenderer;
       const lockup = (richContent && richContent.lockupViewModel) || item.lockupViewModel;
       const shortsLockup = (richContent && richContent.shortsLockupViewModel) || item.shortsLockupViewModel;
 
-      if (shortsLockup) {
+      const parsedPlaylist = tabType === 'playlists' ? parseChannelPlaylistLockup(lockup) : null;
+      if (parsedPlaylist) {
+        playlists.push(parsedPlaylist);
+      } else if (shortsLockup) {
         const parsedShort = parseChannelShortsLockup(shortsLockup, channelTitle, `/channel/${channelId}`);
         if (parsedShort) videos.push(parsedShort);
       } else if (v) {
@@ -374,9 +384,11 @@ exports.handler = async function (event, context) {
           avatar: proxyAvatar,
           banner: proxyBanner,
           subscribers: channelSubs,
-          hasShorts
+          hasShorts,
+          hasPlaylists
         },
         videos,
+        playlists,
         continuationToken
       }),
     };
@@ -389,6 +401,44 @@ exports.handler = async function (event, context) {
     };
   }
 };
+
+function playlistThumbnailPath(thumbUrl) {
+  // Playlist covers live on i.ytimg.com, which the image proxy does not
+  // allowlist; route them through the thumbnail endpoint like videos.
+  const match = /\/vi\/([a-zA-Z0-9_-]{11})\//.exec(thumbUrl || '');
+  if (match) return `/api/thumbnail?id=${match[1]}`;
+  return thumbUrl ? `/api/proxy-image?url=${encodeURIComponent(thumbUrl)}` : '';
+}
+
+function parseChannelPlaylistLockup(lockup) {
+  if (!lockup || !lockup.contentId) return null;
+  const isPlaylist = lockup.contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST' ||
+    /^(PL|UU|LL|FL|RD|OLAK)/.test(lockup.contentId);
+  if (!isPlaylist) return null;
+  const metaVM = lockup.metadata && lockup.metadata.lockupMetadataViewModel;
+  const title = (metaVM && metaVM.title && metaVM.title.content) || '';
+  const primary = lockup.contentImage && lockup.contentImage.collectionThumbnailViewModel &&
+    lockup.contentImage.collectionThumbnailViewModel.primaryThumbnail &&
+    lockup.contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel;
+  const sources = (primary && primary.image && primary.image.sources) || [];
+  const thumbUrl = sources.length ? sources[sources.length - 1].url : '';
+  let countText = '';
+  const overlays = (primary && primary.overlays) || [];
+  for (const overlay of overlays) {
+    const badges = overlay.thumbnailOverlayBadgeViewModel &&
+      overlay.thumbnailOverlayBadgeViewModel.thumbnailBadges;
+    if (badges) {
+      const badge = badges.find(b => b.thumbnailBadgeViewModel && b.thumbnailBadgeViewModel.text);
+      if (badge) { countText = badge.thumbnailBadgeViewModel.text; break; }
+    }
+  }
+  return {
+    id: lockup.contentId,
+    title,
+    thumbnail: playlistThumbnailPath(thumbUrl),
+    countText,
+  };
+}
 
 function parseChannelShortsLockup(sl, author, authorUrl) {
   if (!sl) return null;
@@ -484,7 +534,7 @@ async function getChannelData(channelId, tabType = 'videos') {
       }
     },
     browseId: channelId,
-    params: tabType === 'shorts' ? "EgZzaG9ydHPyBgUKA5oBAA==" : "EgZ2aWRlb3PyBgQKAjoA"
+    params: tabType === 'shorts' ? "EgZzaG9ydHPyBgUKA5oBAA==" : (tabType === 'playlists' ? "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA" : "EgZ2aWRlb3PyBgQKAjoA")
   };
 
   const res = await fetch(url, {
