@@ -2395,3 +2395,18 @@ button, a, .video-card, .nav-item, .rec-chip {
 .shorts-author:hover {
     text-decoration: underline;
 }
+
+/* Narrow desktop windows (half-screen, small laptop): the 340px info
+   column plus the sidebar squeezed the player to ~141px wide at 901px.
+   Shrink the info column and reserve less width so the player stays
+   watchable while the author/title remain beside it. */
+@media (min-width: 901px) and (max-width: 1279px) {
+    .shorts-item {
+        padding-right: 76px;
+    }
+
+    .shorts-info {
+        width: 200px;
+    }
+
+    .shorts-stage {
