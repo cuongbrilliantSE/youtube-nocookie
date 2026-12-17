@@ -2652,3 +2652,24 @@ button, a, .video-card, .nav-item, .rec-chip {
 .home-refresh-btn span {
     display: none;
 }
+
+/* Refresh button shares the chips row, pinned at its right end */
+.chips-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.chips-row .rec-chips-bar {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.chips-row .home-refresh-btn {
+    margin-left: auto;
+}
+
+.chips-row {
+    margin-bottom: 14px;
+}
