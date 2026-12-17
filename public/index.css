@@ -2775,3 +2775,32 @@ button, a, .video-card, .nav-item, .rec-chip {
         transition: none;
     }
 }
+
+/* Top bar balance: hamburger pinned left, search stays centered,
+   clearer active nav and placeholder contrast */
+.top-bar {
+    position: sticky;
+}
+
+.top-bar .hamburger {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+@media (max-width: 900px) {
+    .top-bar .hamburger {
+        position: static;
+        transform: none;
+    }
+}
+
+[data-theme="dark"] .nav-item.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.search-wrap input::placeholder {
+    color: #8b949e;
+}
