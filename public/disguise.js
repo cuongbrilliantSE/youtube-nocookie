@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
         location.protocol === 'capacitor:' ||
         location.protocol === 'file:' ||
         (location.hostname === 'localhost' && location.port === '');
-    const API_BASE = isCapacitorNative ? 'https://jolly-mousse-2aec3a.netlify.app' : '';
+    const API_BASE = isCapacitorNative ? 'https://yeutube.netlify.app' : '';
 
     // ── State ──
     const D = {

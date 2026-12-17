@@ -8,7 +8,7 @@
 const ALLOWED_ORIGINS = new Set([
   'https://yeutube.xyz',
   'https://www.yeutube.xyz',
-  'https://jolly-mousse-2aec3a.netlify.app',
+  'https://yeutube.netlify.app',
 ]);
 
 function requestOrigin(event) {

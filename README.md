@@ -9,7 +9,7 @@
 - **Sửa nhanh file & commit (không cần khởi động server):**  
   https://github.dev/cuongbrilliantSE/youtube-nocookie
 - **Web production (Netlify):**  
-  https://jolly-mousse-2aec3a.netlify.app
+  https://yeutube.netlify.app
 
 ---
 
@@ -37,7 +37,7 @@
 Chọn **1 trong 2 cách** dưới đây (khuyên dùng **Cách A** vì nhanh nhất và không cần quản lý token):
 
 ### Cách A: Liên kết trực tiếp trên Netlify (Khuyên dùng)
-1. Đăng nhập https://app.netlify.com → mở site `jolly-mousse-2aec3a`.
+1. Đăng nhập https://app.netlify.com → mở site `yeutube`.
 2. Vào **Project configuration (hoặc Site configuration) → Build & deploy → Continuous deployment → Link repository**.
 3. Chọn GitHub → `cuongbrilliantSE/youtube-nocookie` → nhánh `main`.
 4. Netlify sẽ tự đọc cấu hình từ `netlify.toml` (`command = "node scripts/check.js"`, `publish = "public"`, `functions = "netlify/functions"`). Từ đó mọi lần commit/push lên `main` từ iPhone đều tự deploy trong ~15–30s.
