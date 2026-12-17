@@ -2632,3 +2632,23 @@ button, a, .video-card, .nav-item, .rec-chip {
 .search-wrap input {
     padding-left: 18px;
 }
+
+/* Refresh sits quietly beside the heading as an icon button,
+   instead of floating alone on the right */
+.home-header-row {
+    justify-content: flex-start;
+    gap: 10px;
+}
+
+.home-refresh-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.home-refresh-btn span {
+    display: none;
+}
