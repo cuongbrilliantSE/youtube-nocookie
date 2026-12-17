@@ -2673,3 +2673,20 @@ button, a, .video-card, .nav-item, .rec-chip {
 .chips-row {
     margin-bottom: 14px;
 }
+
+/* Refresh styled as a chip at the start of the chips row */
+.chips-row .home-refresh-btn {
+    order: -1;
+    width: auto;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 16px;
+    margin-left: 0;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.chips-row .home-refresh-btn span {
+    display: inline;
+}
