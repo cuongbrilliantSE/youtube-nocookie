@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
         location.protocol === 'capacitor:' ||
         location.protocol === 'file:' ||
         (location.hostname === 'localhost' && location.port === '');
-    const API_BASE = isCapacitorNative ? 'https://jolly-mousse-2aec3a.netlify.app' : '';
+    const API_BASE = isCapacitorNative ? 'https://yeutube.netlify.app' : '';
 
     // ── Avatar palette ──
     const AVATAR_COLORS = ['#3FCFC0', '#B58EF0', '#E8A93F', '#5FA8F5', '#6EE7B7', '#F0A8C8'];
