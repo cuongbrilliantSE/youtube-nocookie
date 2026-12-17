@@ -1,7 +1,7 @@
 /* ──────── Design Tokens ──────── */
 :root {
-    --accent: #3FCFC0;
-    --accentText: #0d1414;
+    --accent: #ffffff;
+    --accentText: #000000;
     --sidebar-width: 264px;
     --topbar-height: 64px;
     --transition: 0.15s ease;
@@ -2626,4 +2626,9 @@ button, a, .video-card, .nav-item, .rec-chip {
         max-width: none;
         margin-inline: 0;
     }
+}
+
+/* One search icon only (right submit button, like YouTube) */
+.search-wrap input {
+    padding-left: 18px;
 }
