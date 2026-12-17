@@ -15,7 +15,6 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="index.css">
     <link rel="stylesheet" href="disguise.css">
 </head>
@@ -32,9 +31,10 @@
         <nav class="sidebar" id="sidebar">
             <div class="sidebar-logo" id="sidebarLogo" role="button" tabindex="0" aria-label="Về trang chủ">
                 <div class="logo-mark" aria-hidden="true">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="var(--accent)"/>
-                        <polygon points="10,8.5 16,12 10,15.5" fill="var(--bg)"/>
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="24" height="24" rx="6" fill="#f4f6f8"/>
+                        <path d="M12 19.2l-1.05-.96C7.3 14.9 5 12.55 5 9.9 5 7.7 6.7 6 8.75 6c1.22 0 2.42.64 3.25 1.66C12.83 6.64 14.03 6 15.25 6 17.3 6 19 7.7 19 9.9c0 2.65-2.3 5-5.95 8.34L12 19.2z" fill="#0a0b0d"/>
+                        <polygon points="10.4,9.3 14.6,11.7 10.4,14.1" fill="#f4f6f8"/>
                     </svg>
                 </div>
                 <div class="logo-text">
@@ -81,7 +81,6 @@
                     <span></span><span></span><span></span>
                 </button>
                 <div class="search-wrap" id="searchWrap">
-                    <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     <input type="text" id="searchInput" placeholder="Tìm kiếm video YouTube hoặc dán link..." autocomplete="off" aria-autocomplete="list" aria-controls="searchSuggestBox" aria-expanded="false">
                     <button class="search-clear" id="searchClear" aria-label="Xóa tìm kiếm" type="button">&times;</button>
                     <button class="search-submit-btn" id="searchSubmitBtn" aria-label="Tìm kiếm" type="button" title="Tìm kiếm">
@@ -100,12 +99,8 @@
                     </div>
                     <div class="home-header-row">
                         <h2 class="view-heading" id="homeHeading">Dành cho bạn</h2>
-                        <button class="home-refresh-btn" id="homeRefreshBtn" style="display:none" title="Làm mới đề xuất">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                            <span>Làm mới</span>
-                        </button>
                     </div>
-                    <div class="rec-chips-bar" id="recChipsBar" style="display:none" role="tablist" aria-label="Chủ đề đề xuất"></div>
+                    <div class="chips-row"><div class="rec-chips-bar" id="recChipsBar" style="display:none" role="tablist" aria-label="Chủ đề đề xuất"></div></div>
                     <div class="rec-chips-bar" id="searchFiltersBar" style="display:none" role="tablist" aria-label="Bộ lọc tìm kiếm"></div>
                     <div class="search-did-you-mean" id="searchDidYouMean" style="display:none"></div>
                     <div class="search-channels-wrap" id="searchChannelsWrap" style="display:none"></div>

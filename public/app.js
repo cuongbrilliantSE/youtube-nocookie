@@ -859,6 +859,7 @@ document.addEventListener('DOMContentLoaded', () => {
         closeSuggestions();
         toggleSearchClear();
         homeHeading.textContent = 'Dành cho bạn';
+        homeHeading.style.display = '';
         showHomeDefault();
         hideError();
     });
@@ -1290,7 +1291,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         videoGrid.innerHTML = '';
         homeEmpty.style.display = 'none';
-        homeHeading.textContent = currentChannelFilter ? `Kênh: ${currentChannelFilter}` : `Kết quả cho "${q}"`;
+        homeHeading.textContent = currentChannelFilter ? `Kênh: ${currentChannelFilter}` : '';
+        homeHeading.style.display = currentChannelFilter ? '' : 'none';
 
         const loaderText = gridLoader.querySelector('span');
         if (loaderText) loaderText.textContent = 'Đang tìm kiếm...';
@@ -1321,6 +1323,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (!data.success || !data.videos || data.videos.length === 0) {
                 if (searchChannels.length === 0) {
+                    homeHeading.style.display = '';
                     homeHeading.textContent = `Không tìm thấy video nào cho "${q}"`;
                     homeEmptyText.textContent = `Không tìm thấy video nào phù hợp với "${q}".`;
                     homeEmpty.style.display = 'flex';
@@ -1343,7 +1346,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 homeHeading.textContent = `Kênh: ${currentChannelFilter}`;
             } else {
-                homeHeading.textContent = `Kết quả cho "${q}"`;
+                homeHeading.textContent = '';
+                homeHeading.style.display = 'none';
             }
             renderVideoGrid(videoGrid, searchResults);
         } catch (err) {
@@ -1436,6 +1440,7 @@ document.addEventListener('DOMContentLoaded', () => {
         hideSearchExtras();
         currentChannelFilter = null;
         homeHeading.textContent = 'Dành cho bạn';
+        homeHeading.style.display = '';
 
         const ytHistory = (history || []).filter(item => item && item.id && (!item.platform || item.platform === 'youtube'));
         if (!Recommender || ytHistory.length === 0) {
@@ -1615,7 +1620,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </button>
             </div>
             <div class="card-meta">
-                <div class="card-avatar" style="background:${color}">${escHtml(initials)}</div>
+                <div class="card-avatar" style="background:${color}${video.authorAvatar ? `;background-image:url('${escHtml(video.authorAvatar.startsWith('http') ? video.authorAvatar : API_BASE + video.authorAvatar)}');background-size:cover;background-position:center` : ''}">${video.authorAvatar ? '' : escHtml(initials)}</div>
                 <div class="card-info">
                     <div class="card-title" title="${escHtml(video.title)}">${escHtml(video.title)}</div>
                     ${video.author ? `<div class="card-channel">${escHtml(video.author)}</div>` : ''}

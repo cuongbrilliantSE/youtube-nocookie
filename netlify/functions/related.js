@@ -167,6 +167,16 @@ const parseRelatedItems = (items) => {
         metaVM.image.decoratedAvatarViewModel.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint &&
         metaVM.image.decoratedAvatarViewModel.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint.browseId;
 
+      const avatarSrcs =
+        metaVM &&
+        metaVM.image &&
+        metaVM.image.decoratedAvatarViewModel &&
+        metaVM.image.decoratedAvatarViewModel.avatar &&
+        metaVM.image.decoratedAvatarViewModel.avatar.avatarViewModel &&
+        metaVM.image.decoratedAvatarViewModel.avatar.avatarViewModel.image &&
+        metaVM.image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources;
+      const avatarUrl = avatarSrcs && avatarSrcs.length ? avatarSrcs[avatarSrcs.length - 1].url : '';
+
       videos.push({
         id: videoId,
         title,
@@ -176,6 +186,7 @@ const parseRelatedItems = (items) => {
         isShort,
         author,
         authorUrl: browseId ? `/channel/${browseId}` : '',
+        authorAvatar: avatarUrl ? `/api/proxy-image?url=${encodeURIComponent(avatarUrl.startsWith('//') ? `https:${avatarUrl}` : avatarUrl)}` : '',
         views: parseInnerTubeViews(viewsText),
         ago,
         desc: '',
@@ -217,6 +228,7 @@ const parseRelatedItems = (items) => {
         isShort,
         author: (ownerRun && ownerRun.text) || '',
         authorUrl: browseId ? `/channel/${browseId}` : '',
+        authorAvatar: channelAvatarPath(v),
         views: parseInnerTubeViews(viewsText),
         ago,
         desc: '',
@@ -225,6 +237,16 @@ const parseRelatedItems = (items) => {
   }
 
   return { videos, continuationToken };
+};
+
+
+const channelAvatarPath = (v) => {
+  const thumbs = v && v.channelThumbnailSupportedRenderers &&
+    v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer &&
+    v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer.thumbnail &&
+    v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer.thumbnail.thumbnails;
+  const url = thumbs && thumbs.length ? thumbs[thumbs.length - 1].url : '';
+  return url ? `/api/proxy-image?url=${encodeURIComponent(url.startsWith('//') ? `https:${url}` : url)}` : '';
 };
 
 const stripBidi = (str) => String(str || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();

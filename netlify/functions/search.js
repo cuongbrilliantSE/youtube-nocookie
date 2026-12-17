@@ -109,6 +109,16 @@ const enrichMissingAuthors = async (videos) => {
   );
 };
 
+
+const channelAvatarPath = (v) => {
+  const thumbs = v && v.channelThumbnailSupportedRenderers &&
+    v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer &&
+    v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer.thumbnail &&
+    v.channelThumbnailSupportedRenderers.channelThumbnailWithLinkRenderer.thumbnail.thumbnails;
+  const url = thumbs && thumbs.length ? thumbs[thumbs.length - 1].url : '';
+  return url ? `/api/proxy-image?url=${encodeURIComponent(url.startsWith('//') ? `https:${url}` : url)}` : '';
+};
+
 const parseVideoRenderer = (v) => {
   if (!v || !v.videoId) return null;
   const videoId = v.videoId;
@@ -149,6 +159,7 @@ const parseVideoRenderer = (v) => {
     isShort,
     author: (ownerRun && ownerRun.text) || '',
     authorUrl: browseId ? `/channel/${browseId}` : '',
+    authorAvatar: channelAvatarPath(v),
     views: parseInnerTubeViews(viewsText),
     ago: ago || '',
     desc: desc || '',
