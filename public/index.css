@@ -2690,3 +2690,22 @@ button, a, .video-card, .nav-item, .rec-chip {
 .chips-row .home-refresh-btn span {
     display: inline;
 }
+
+/* Shorts cards like YouTube's shelf: bare thumbnail, title/channel/views
+   underneath. No pastel initial avatar (search lockups carry no channel
+   avatar), no red SHORTS badge, no glass panel leaving an empty tail. */
+.video-card.short-card,
+[data-theme="dark"] .video-card.short-card {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    padding: 0;
+}
+[data-theme="dark"] .video-card.short-card:hover {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+.video-card.short-card .card-thumb-wrap { border-radius: 16px; }
+.video-card.short-card .card-meta { padding: 10px 2px 0; }
+.home-shorts-row { align-items: flex-start; }

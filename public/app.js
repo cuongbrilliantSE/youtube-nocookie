@@ -1613,14 +1613,13 @@ document.addEventListener('DOMContentLoaded', () => {
         card.innerHTML = `
             <div class="card-thumb-wrap">
                 <img src="${escHtml(thumb)}" alt="${escHtml(video.title)}" loading="lazy" decoding="async">
-                ${video.isShort ? `<span class="shorts-badge">SHORTS</span>` : ''}
                 ${video.isLive ? `<span class="live-badge">TRỰC TIẾP</span>` : (!video.isShort && video.duration ? `<span class="duration-badge">${escHtml(video.duration)}</span>` : '')}
                 <button class="card-bookmark-btn${isSaved ? ' saved' : ''}" data-id="${escHtml(video.id)}" title="${isSaved ? 'Bỏ lưu' : 'Lưu video'}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu video'}">
                     <div class="bookmark-shape"></div>
                 </button>
             </div>
             <div class="card-meta">
-                <div class="card-avatar" style="background:${color}${video.authorAvatar ? `;background-image:url('${escHtml(video.authorAvatar.startsWith('http') ? video.authorAvatar : API_BASE + video.authorAvatar)}');background-size:cover;background-position:center` : ''}">${video.authorAvatar ? '' : escHtml(initials)}</div>
+                ${video.isShort ? '' : `<div class="card-avatar" style="background:${color}${video.authorAvatar ? `;background-image:url('${escHtml(video.authorAvatar.startsWith('http') ? video.authorAvatar : API_BASE + video.authorAvatar)}');background-size:cover;background-position:center` : ''}">${video.authorAvatar ? '' : escHtml(initials)}</div>`}
                 <div class="card-info">
                     <div class="card-title" title="${escHtml(video.title)}">${escHtml(video.title)}</div>
                     ${video.author ? `<div class="card-channel">${escHtml(video.author)}</div>` : ''}
