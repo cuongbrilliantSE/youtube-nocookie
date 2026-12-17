@@ -167,6 +167,16 @@ const parseRelatedItems = (items) => {
         metaVM.image.decoratedAvatarViewModel.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint &&
         metaVM.image.decoratedAvatarViewModel.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint.browseId;
 
+      const avatarSrcs =
+        metaVM &&
+        metaVM.image &&
+        metaVM.image.decoratedAvatarViewModel &&
+        metaVM.image.decoratedAvatarViewModel.avatar &&
+        metaVM.image.decoratedAvatarViewModel.avatar.avatarViewModel &&
+        metaVM.image.decoratedAvatarViewModel.avatar.avatarViewModel.image &&
+        metaVM.image.decoratedAvatarViewModel.avatar.avatarViewModel.image.sources;
+      const avatarUrl = avatarSrcs && avatarSrcs.length ? avatarSrcs[avatarSrcs.length - 1].url : '';
+
       videos.push({
         id: videoId,
         title,
@@ -176,6 +186,7 @@ const parseRelatedItems = (items) => {
         isShort,
         author,
         authorUrl: browseId ? `/channel/${browseId}` : '',
+        authorAvatar: avatarUrl ? `/api/proxy-image?url=${encodeURIComponent(avatarUrl.startsWith('//') ? `https:${avatarUrl}` : avatarUrl)}` : '',
         views: parseInnerTubeViews(viewsText),
         ago,
         desc: '',
