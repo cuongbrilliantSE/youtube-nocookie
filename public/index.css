@@ -2410,6 +2410,9 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
 
     .shorts-stage {
+        height: min(100%, calc((100vw - 640px) * 16 / 9));
+    }
+}
 
 /* ──────── Premium Glass theme (dark) ────────
    Deep black with a faint warm/cool ambient glow, thin glass surfaces,
