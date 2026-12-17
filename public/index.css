@@ -2709,3 +2709,66 @@ button, a, .video-card, .nav-item, .rec-chip {
 .video-card.short-card .card-thumb-wrap { border-radius: 16px; }
 .video-card.short-card .card-meta { padding: 10px 2px 0; }
 .home-shorts-row { align-items: flex-start; }
+
+/* Sidebar expand/collapse: YouTube-style icon rail on desktop,
+   drawer stays on mobile. State persists via localStorage. */
+.hamburger {
+    display: flex;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: background var(--transition);
+}
+
+.hamburger:hover {
+    background: var(--surfaceHover);
+}
+
+.sidebar,
+.main-area {
+    transition: width 0.25s ease, margin-left 0.25s ease, transform var(--transition), background var(--transition), border-color var(--transition);
+}
+
+@media (min-width: 901px) {
+    body.sidebar-collapsed .sidebar {
+        width: 76px;
+        padding: 24px 10px;
+    }
+
+    body.sidebar-collapsed .main-area {
+        margin-left: 76px;
+    }
+
+    body.sidebar-collapsed .logo-text,
+    body.sidebar-collapsed .sidebar-footer {
+        display: none;
+    }
+
+    body.sidebar-collapsed .sidebar-logo {
+        justify-content: center;
+        padding: 0;
+    }
+
+    body.sidebar-collapsed .nav-item,
+    body.sidebar-collapsed .disguise-toggle-btn {
+        justify-content: center;
+        padding: 12px 0;
+        font-size: 0;
+        gap: 0;
+    }
+
+    body.sidebar-collapsed .nav-item svg,
+    body.sidebar-collapsed .disguise-toggle-btn svg {
+        width: 20px;
+        height: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar,
+    .main-area {
+        transition: none;
+    }
+}

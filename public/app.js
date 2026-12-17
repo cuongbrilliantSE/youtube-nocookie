@@ -392,10 +392,22 @@ document.addEventListener('DOMContentLoaded', () => {
         descriptionToggleText.textContent = isCollapsed ? 'Thêm' : 'Ẩn bớt';
     });
 
-    // ── Mobile nav ──
+    // ── Sidebar: drawer on mobile, expand/collapse rail on desktop ──
+    try {
+        if (localStorage.getItem('yeutube-sidebar-collapsed') === '1') {
+            document.body.classList.add('sidebar-collapsed');
+        }
+    } catch (e) { /* storage unavailable */ }
+
     hamburger.addEventListener('click', () => {
-        sidebar.classList.add('open');
-        drawerBackdrop.classList.add('open');
+        if (window.innerWidth <= 900) {
+            sidebar.classList.add('open');
+            drawerBackdrop.classList.add('open');
+            return;
+        }
+        const collapsed = document.body.classList.toggle('sidebar-collapsed');
+        hamburger.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        try { localStorage.setItem('yeutube-sidebar-collapsed', collapsed ? '1' : '0'); } catch (e) { /* ignore */ }
     });
 
     drawerBackdrop.addEventListener('click', closeMobileNav);
