@@ -2655,6 +2655,31 @@ button, a, .video-card, .nav-item, .rec-chip {
     .bottom-nav-indicator, .view.active { transition: none; animation: none; }
 }
 
+
+/* Shorts: keep the glass bar but stop it covering the video. */
+@media (max-width: 900px) {
+    body:has(#view-shorts.active) .bottom-nav {
+        left: 22px;
+        right: 22px;
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        height: 56px;
+        border-radius: 28px;
+        background:
+            linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05) 50%, rgba(255,255,255,0.08)),
+            rgba(16, 17, 22, 0.40);
+    }
+    body:has(#view-shorts.active) .bottom-nav-item { height: 44px; }
+    body:has(#view-shorts.active) .shorts-stage {
+        height: calc(100% - 82px);
+    }
+    body:has(#view-shorts.active) .shorts-info {
+        bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+    }
+    body:has(#view-shorts.active) .shorts-actions {
+        bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+    }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
