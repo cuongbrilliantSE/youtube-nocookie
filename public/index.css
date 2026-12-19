@@ -2400,6 +2400,303 @@ button, a, .video-card, .nav-item, .rec-chip {
    column plus the sidebar squeezed the player to ~141px wide at 901px.
    Shrink the info column and reserve less width so the player stays
    watchable while the author/title remain beside it. */
+
+
+/* Mobile drawer as floating Liquid Glass panel (mobile only).
+   Desktop sidebar is untouched. */
+@media (max-width: 900px) {
+    .sidebar {
+        top: calc(12px + env(safe-area-inset-top));
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        left: 12px;
+        width: min(300px, calc(100vw - 56px));
+        min-height: 0;
+        padding: 22px 14px;
+        border-radius: 28px;
+        background:
+            linear-gradient(145deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05) 42%, rgba(255,255,255,0.02) 70%, rgba(255,255,255,0.09)),
+            rgba(18, 20, 26, 0.42);
+        -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(1.12);
+        backdrop-filter: blur(28px) saturate(1.8) brightness(1.12);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow:
+            0 24px 60px rgba(0, 0, 0, 0.45),
+            inset 0 1px 0 rgba(255, 255, 255, 0.35),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+            inset 1px 0 0 rgba(255, 255, 255, 0.14);
+        transform: translateX(calc(-100% - 28px));
+        transition: transform 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .sidebar.open {
+        transform: translateX(0);
+        box-shadow:
+            0 24px 60px rgba(0, 0, 0, 0.45),
+            inset 0 1px 0 rgba(255, 255, 255, 0.35),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+            inset 1px 0 0 rgba(255, 255, 255, 0.14);
+    }
+    .drawer-backdrop {
+        background: rgba(0, 0, 0, 0.28);
+        -webkit-backdrop-filter: blur(6px) saturate(1.2);
+        backdrop-filter: blur(6px) saturate(1.2);
+    }
+    .sidebar .nav-item {
+        border-radius: 16px;
+        padding: 12px 14px;
+    }
+    .sidebar .nav-item.active {
+        background: linear-gradient(145deg, rgba(255,255,255,0.22), rgba(255,255,255,0.10));
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.30),
+            0 8px 20px rgba(0, 0, 0, 0.22);
+    }
+    .sidebar .disguise-toggle-btn {
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.14);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+    .sidebar { transition: none; }
+}
+
+
+/* Mobile bottom Liquid Glass tab bar, like YouTube iOS. Mobile only. */
+.bottom-nav { display: none; }
+@media (max-width: 900px) {
+    .hamburger { display: none !important; }
+    .bottom-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        position: fixed;
+        left: 16px;
+        right: 16px;
+        bottom: calc(14px + env(safe-area-inset-bottom));
+        height: 64px;
+        padding: 6px 10px;
+        border-radius: 32px;
+        z-index: 300;
+        background:
+            linear-gradient(145deg, rgba(255,255,255,0.20), rgba(255,255,255,0.07) 45%, rgba(255,255,255,0.03) 72%, rgba(255,255,255,0.12)),
+            rgba(34, 36, 44, 0.48);
+        -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(1.15);
+        backdrop-filter: blur(28px) saturate(1.8) brightness(1.15);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow:
+            0 18px 44px rgba(0, 0, 0, 0.42),
+            inset 0 1px 0 rgba(255, 255, 255, 0.38),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .bottom-nav-item {
+        flex: 1;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: none;
+        border-radius: 26px;
+        color: rgba(244, 246, 248, 0.72);
+        transition: background 0.25s ease, color 0.25s ease, transform 0.15s ease;
+    }
+    .bottom-nav-item:active { transform: scale(0.94); }
+    .bottom-nav-item.active {
+        color: #ffffff;
+        background: linear-gradient(145deg, rgba(255,255,255,0.24), rgba(255,255,255,0.10));
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 6px 16px rgba(0,0,0,0.20);
+    }
+    .bottom-avatar {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #7c5cff;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 700;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+    .content-area { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+}
+
+
+/* Mobile: no old drawer menu, logo top-left, collapsed search. */
+.mobile-logo { display: none; }
+@media (max-width: 900px) {
+    .sidebar, .drawer-backdrop, .hamburger { display: none !important; }
+    .top-bar { justify-content: flex-start; gap: 10px; }
+    .mobile-logo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+        cursor: pointer;
+        user-select: none;
+    }
+    .mobile-logo-mark {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: #f4f6f8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .mobile-logo-text {
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        color: var(--text);
+    }
+    /* Search collapsed to a glass circle until tapped/focused. */
+    .search-wrap {
+        flex: 0 0 auto;
+        width: 44px;
+        max-width: 44px;
+        margin-left: auto;
+        transition: width 0.35s cubic-bezier(0.32, 0.72, 0, 1), max-width 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .search-wrap input {
+        padding: 0;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+    }
+    .search-wrap .search-clear { display: none !important; }
+    .search-wrap .search-submit-btn {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(145deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05));
+        border: 1px solid rgba(255,255,255,0.16);
+        -webkit-backdrop-filter: blur(20px) saturate(1.6);
+        backdrop-filter: blur(20px) saturate(1.6);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.28);
+        color: var(--text);
+    }
+    .search-wrap:focus-within {
+        flex: 1 1 auto;
+        width: auto;
+        max-width: none;
+    }
+    .search-wrap:focus-within input {
+        padding: 0 48px 0 18px;
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .search-wrap:focus-within .search-submit-btn {
+        width: 40px;
+        height: 40px;
+        right: 2px;
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    .top-bar:focus-within .mobile-logo { display: none; }
+}
+
+
+/* Mobile polish: logo, bottom bar over Shorts, sliding indicator. */
+@media (max-width: 900px) {
+    .mobile-logo { gap: 9px; padding: 4px 2px; }
+    .mobile-logo-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: transparent;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.5);
+        overflow: hidden;
+    }
+    .mobile-logo-mark svg { display: block; }
+    .mobile-logo-text {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.6px;
+        line-height: 1;
+    }
+    .bottom-nav { z-index: 2100; }
+    .bottom-nav-indicator {
+        position: absolute;
+        top: 6px;
+        bottom: 6px;
+        left: 10px;
+        width: calc((100% - 20px) / 4);
+        border-radius: 26px;
+        background: linear-gradient(145deg, rgba(255,255,255,0.26), rgba(255,255,255,0.11));
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.34), 0 6px 16px rgba(0,0,0,0.20);
+        transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s ease;
+        pointer-events: none;
+    }
+    .bottom-nav-item { position: relative; z-index: 1; background: transparent !important; box-shadow: none !important; }
+    .shorts-actions { bottom: calc(104px + env(safe-area-inset-bottom)) !important; }
+    .shorts-info { bottom: calc(104px + env(safe-area-inset-bottom)) !important; }
+    .view.active { animation: viewSlideIn 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+    @keyframes viewSlideIn {
+        from { opacity: 0; transform: translateX(14px); }
+        to { opacity: 1; transform: translateX(0); }
+    }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+    .bottom-nav-indicator, .view.active { transition: none; animation: none; }
+}
+
+
+/* Shorts: keep the glass bar but stop it covering the video. */
+@media (max-width: 900px) {
+    body:has(#view-shorts.active) .bottom-nav {
+        left: 22px;
+        right: 22px;
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        height: 56px;
+        border-radius: 28px;
+        background:
+            linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05) 50%, rgba(255,255,255,0.08)),
+            rgba(16, 17, 22, 0.40);
+    }
+    body:has(#view-shorts.active) .bottom-nav-item { height: 44px; }
+    body:has(#view-shorts.active) .shorts-stage {
+        height: calc(100% - 82px);
+    }
+    body:has(#view-shorts.active) .shorts-info {
+        bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+    }
+    body:has(#view-shorts.active) .shorts-actions {
+        bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+
+/* Same compact glass bar on every mobile tab, as in Shorts. */
+@media (max-width: 900px) {
+    .bottom-nav {
+        left: 22px;
+        right: 22px;
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        height: 56px;
+        border-radius: 28px;
+        background:
+            linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05) 50%, rgba(255,255,255,0.08)),
+            rgba(16, 17, 22, 0.40);
+    }
+    .bottom-nav-item { height: 44px; }
+    .content-area { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
