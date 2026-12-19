@@ -467,22 +467,27 @@ document.addEventListener('DOMContentLoaded', () => {
             item.classList.toggle('active', item.dataset.bottomView === v));
     }
 
+    const mobileLogo = document.getElementById('mobileLogo');
+    if (mobileLogo) {
+        mobileLogo.addEventListener('click', goHome);
+        mobileLogo.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); }
+        });
+    }
+    // Collapsed mobile search: tapping the icon expands and focuses.
+    const searchSubmitBtnEl = document.getElementById('searchSubmitBtn');
+    if (searchSubmitBtnEl) searchSubmitBtnEl.addEventListener('click', () => {
+        if (window.innerWidth <= 900 && document.activeElement !== searchInput && !searchInput.value.trim()) {
+            searchInput.focus();
+        }
+    });
+
     // Mobile bottom Liquid Glass tab bar: reuse sidebar nav actions.
     document.querySelectorAll('.bottom-nav-item[data-bottom-view]').forEach(item => {
         item.addEventListener('click', () => {
             const target = document.querySelector(`.nav-item[data-view="${item.dataset.bottomView}"]`);
             if (target) target.click();
         });
-    });
-    const bottomSearchBtn = document.getElementById('bottomSearchBtn');
-    if (bottomSearchBtn) bottomSearchBtn.addEventListener('click', () => {
-        goHome();
-        setTimeout(() => searchInput.focus(), 60);
-    });
-    const bottomMenuBtn = document.getElementById('bottomMenuBtn');
-    if (bottomMenuBtn) bottomMenuBtn.addEventListener('click', () => {
-        sidebar.classList.add('open');
-        drawerBackdrop.classList.add('open');
     });
 
     function switchView(v) {
