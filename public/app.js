@@ -463,7 +463,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setActiveNav(v) {
         navItems.forEach(item => item.classList.toggle('active', item.dataset.view === v));
+        document.querySelectorAll('.bottom-nav-item[data-bottom-view]').forEach(item =>
+            item.classList.toggle('active', item.dataset.bottomView === v));
     }
+
+    // Mobile bottom Liquid Glass tab bar: reuse sidebar nav actions.
+    document.querySelectorAll('.bottom-nav-item[data-bottom-view]').forEach(item => {
+        item.addEventListener('click', () => {
+            const target = document.querySelector(`.nav-item[data-view="${item.dataset.bottomView}"]`);
+            if (target) target.click();
+        });
+    });
+    const bottomSearchBtn = document.getElementById('bottomSearchBtn');
+    if (bottomSearchBtn) bottomSearchBtn.addEventListener('click', () => {
+        goHome();
+        setTimeout(() => searchInput.focus(), 60);
+    });
+    const bottomMenuBtn = document.getElementById('bottomMenuBtn');
+    if (bottomMenuBtn) bottomMenuBtn.addEventListener('click', () => {
+        sidebar.classList.add('open');
+        drawerBackdrop.classList.add('open');
+    });
 
     function switchView(v) {
         const leavingWatch = view === 'watch' && v !== 'watch';

@@ -73,6 +73,23 @@
         <!-- Mobile drawer backdrop -->
         <div class="drawer-backdrop" id="drawerBackdrop"></div>
 
+
+        <!-- Mobile bottom Liquid Glass tab bar (like YouTube iOS) -->
+        <nav class="bottom-nav" id="bottomNav" aria-label="Điều hướng dưới">
+            <button class="bottom-nav-item active" data-bottom-view="home" aria-label="Trang chủ">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9a1 1 0 0 1-1 1h-4v-6H11v6H7a1 1 0 0 1-1-1v-9H3z"/></svg>
+            </button>
+            <button class="bottom-nav-item" data-bottom-view="shorts" aria-label="Shorts">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M17.77 10.32c-.77-.32-1.2-.5-1.2-.5L18 9.06c1.84-.96 2.53-3.23 1.56-5.06s-3.24-2.53-5.07-1.56L6 6.94c-1.29.68-2.07 2.04-2 3.49.07 1.42.93 2.67 2.22 3.25.03.01 1.2.5 1.2.5L6 14.93c-1.83.97-2.53 3.24-1.56 5.07.97 1.83 3.24 2.53 5.07 1.56l8.5-4.5c1.29-.68 2.06-2.04 1.99-3.49-.07-1.42-.94-2.68-2.23-3.25zM10 14.65v-5.3L15 12l-5 2.65z"/></svg>
+            </button>
+            <button class="bottom-nav-item" id="bottomSearchBtn" aria-label="Tìm kiếm">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+            </button>
+            <button class="bottom-nav-item" id="bottomMenuBtn" aria-label="Mở menu">
+                <span class="bottom-avatar">y</span>
+            </button>
+        </nav>
+
         <!-- Main content area -->
         <div class="main-area">
             <!-- Top bar -->
@@ -334,3 +351,4 @@
     <script src="pwa.js" defer></script>
 </body>
 </html>
+<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="f276bee2-e44d-4bbe-890a-666d26258240" data-app-host="app.netlify.com" data-account-tier="free"></script>
