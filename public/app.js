@@ -463,8 +463,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setActiveNav(v) {
         navItems.forEach(item => item.classList.toggle('active', item.dataset.view === v));
-        document.querySelectorAll('.bottom-nav-item[data-bottom-view]').forEach(item =>
+        const bottomItems = document.querySelectorAll('.bottom-nav-item[data-bottom-view]');
+        bottomItems.forEach(item =>
             item.classList.toggle('active', item.dataset.bottomView === v));
+        const indicator = document.getElementById('bottomNavIndicator');
+        const activeIndex = [...bottomItems].findIndex(item => item.dataset.bottomView === v);
+        if (indicator && activeIndex >= 0) {
+            indicator.style.transform = `translateX(${activeIndex * 100}%)`;
+            indicator.style.opacity = '1';
+        } else if (indicator) {
+            indicator.style.opacity = '0';
+        }
     }
 
     const mobileLogo = document.getElementById('mobileLogo');
@@ -474,6 +483,23 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); }
         });
     }
+    // Swipe left/right on the bottom bar to slide between tabs.
+    const bottomNavEl = document.getElementById('bottomNav');
+    if (bottomNavEl) {
+        let touchStartX = null;
+        bottomNavEl.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, { passive: true });
+        bottomNavEl.addEventListener('touchend', e => {
+            if (touchStartX === null) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            touchStartX = null;
+            if (Math.abs(dx) < 42) return;
+            const items = [...document.querySelectorAll('.bottom-nav-item[data-bottom-view]')];
+            const current = items.findIndex(item => item.classList.contains('active'));
+            const next = Math.min(items.length - 1, Math.max(0, current + (dx < 0 ? 1 : -1)));
+            if (next !== current && items[next]) items[next].click();
+        }, { passive: true });
+    }
+
     // Collapsed mobile search: tapping the icon expands and focuses.
     const searchSubmitBtnEl = document.getElementById('searchSubmitBtn');
     if (searchSubmitBtnEl) searchSubmitBtnEl.addEventListener('click', () => {
