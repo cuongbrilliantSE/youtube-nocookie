@@ -2680,6 +2680,23 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
 }
 
+
+/* Same compact glass bar on every mobile tab, as in Shorts. */
+@media (max-width: 900px) {
+    .bottom-nav {
+        left: 22px;
+        right: 22px;
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        height: 56px;
+        border-radius: 28px;
+        background:
+            linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05) 50%, rgba(255,255,255,0.08)),
+            rgba(16, 17, 22, 0.40);
+    }
+    .bottom-nav-item { height: 44px; }
+    .content-area { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
