@@ -486,12 +486,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }, { passive: true });
         playerDragHandle.addEventListener('touchmove', e => {
             if (dragStartY === null) return;
-            if (e.touches[0].clientY - dragStartY > 70) {
+            if (e.touches[0].clientY - dragStartY > 50) {
                 dragStartY = null;
                 goHome();
             }
         }, { passive: true });
         playerDragHandle.addEventListener('touchend', () => { dragStartY = null; }, { passive: true });
+        playerDragHandle.addEventListener('click', goHome);
     }
 
     const mobileLogo = document.getElementById('mobileLogo');
