@@ -476,6 +476,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Mobile watch: swipe down on the player handle to return home
+    // (the video continues in the mini player).
+    const playerDragHandle = document.getElementById('playerDragHandle');
+    if (playerDragHandle) {
+        let dragStartY = null;
+        playerDragHandle.addEventListener('touchstart', e => {
+            dragStartY = e.touches[0].clientY;
+        }, { passive: true });
+        playerDragHandle.addEventListener('touchmove', e => {
+            if (dragStartY === null) return;
+            if (e.touches[0].clientY - dragStartY > 70) {
+                dragStartY = null;
+                goHome();
+            }
+        }, { passive: true });
+        playerDragHandle.addEventListener('touchend', () => { dragStartY = null; }, { passive: true });
+    }
+
     const mobileLogo = document.getElementById('mobileLogo');
     if (mobileLogo) {
         mobileLogo.addEventListener('click', goHome);

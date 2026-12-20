@@ -2731,6 +2731,50 @@ button, a, .video-card, .nav-item, .rec-chip {
     .player-col { width: 100%; }
 }
 
+
+/* Mobile watch like the YouTube app: no header/back row, the player
+   sticks full-bleed to the top, swipe down on its handle to go home. */
+.player-drag-handle { display: none; }
+@media (max-width: 900px) {
+    body:has(#view-watch.active) .top-bar { display: none; }
+    body:has(#view-watch.active) .back-btn { display: none; }
+    body:has(#view-watch.active) .content-area { padding: 0 0 calc(92px + env(safe-area-inset-bottom)); }
+    body:has(#view-watch.active) .player-wrap {
+        position: sticky;
+        top: 0;
+        z-index: 1500;
+        border-radius: 0;
+    }
+    body:has(#view-watch.active) .player-col > *:not(.player-wrap),
+    body:has(#view-watch.active) .suggested-col {
+        margin-left: 16px;
+        margin-right: 16px;
+    }
+    body:has(#view-watch.active) .player-drag-handle {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 120px;
+        height: 26px;
+        z-index: 3;
+        touch-action: none;
+    }
+    body:has(#view-watch.active) .player-drag-handle::after {
+        content: '';
+        position: absolute;
+        top: 7px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 44px;
+        height: 5px;
+        border-radius: 3px;
+        background: rgba(255,255,255,0.55);
+        box-shadow: 0 1px 6px rgba(0,0,0,0.45);
+    }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
