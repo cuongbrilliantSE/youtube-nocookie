@@ -2714,6 +2714,15 @@ button, a, .video-card, .nav-item, .rec-chip {
     .rec-chip:active, .nav-item:active { opacity: 0.75; }
 }
 
+
+/* Mixed grids (search results): a Short must not stretch the whole row.
+   Its thumbnail crops to 16/9 like the long videos beside it; the tall
+   9/16 card stays only in the Shorts shelf/grid. */
+.video-grid { align-items: start; }
+.video-grid:not(.shorts-grid) .video-card.short-card .card-thumb-wrap {
+    aspect-ratio: 16 / 9;
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
