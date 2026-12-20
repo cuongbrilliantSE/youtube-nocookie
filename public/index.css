@@ -2740,8 +2740,18 @@ button, a, .video-card, .nav-item, .rec-chip {
     body:has(#view-watch.active) .back-btn { display: none; }
     body:has(#view-watch.active) .content-area { padding: 0 0 calc(92px + env(safe-area-inset-bottom)); }
     body:has(#view-watch.active) .player-wrap {
+        position: sticky;
+        top: 0;
+        z-index: 1500;
         border-radius: 0;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.45);
     }
+    /* No visible scrollbar on the mobile watch page. */
+    body:has(#view-watch.active) { scrollbar-width: none; }
+    body:has(#view-watch.active)::-webkit-scrollbar,
+    body:has(#view-watch.active) .content-area::-webkit-scrollbar { display: none; width: 0; }
+    body:has(#view-watch.active) .suggested-col { overflow: hidden; }
+    body:has(#view-watch.active) .suggested-item { min-width: 0; }
     body:has(#view-watch.active) .player-col > *:not(.player-wrap),
     body:has(#view-watch.active) .suggested-col {
         margin-left: 16px;

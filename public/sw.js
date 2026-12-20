@@ -3,7 +3,7 @@
 // Bump this version whenever the app shell changes so installed
 // home-screen copies drop the old shell cache. Runtime/image caches use
 // stable names and expire by age instead, so they survive shell updates.
-const VERSION = 'yeutube-v34';
+const VERSION = 'yeutube-v35';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = 'yeutube-runtime';
 const IMAGE_CACHE = 'yeutube-images';
