@@ -484,20 +484,54 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     // Swipe left/right on the bottom bar to slide between tabs.
+    // The glass pill follows the finger, then snaps to the next tab.
     const bottomNavEl = document.getElementById('bottomNav');
     if (bottomNavEl) {
         let touchStartX = null;
-        bottomNavEl.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, { passive: true });
-        bottomNavEl.addEventListener('touchend', e => {
+        let dragDx = 0;
+        let suppressClick = false;
+        const indicatorEl = document.getElementById('bottomNavIndicator');
+        const tabItems = () => [...document.querySelectorAll('.bottom-nav-item[data-bottom-view]')];
+        bottomNavEl.addEventListener('click', e => {
+            if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; }
+        }, true);
+        bottomNavEl.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+            dragDx = 0;
+        }, { passive: true });
+        bottomNavEl.addEventListener('touchmove', e => {
+            if (touchStartX === null || !indicatorEl) return;
+            dragDx = e.touches[0].clientX - touchStartX;
+            const items = tabItems();
+            const current = items.findIndex(item => item.classList.contains('active'));
+            if (current < 0) return;
+            const slot = indicatorEl.offsetWidth;
+            const clamped = Math.max(-current * slot, Math.min((items.length - 1 - current) * slot, dragDx));
+            bottomNavEl.classList.add('dragging');
+            indicatorEl.style.transform = `translateX(calc(${current * 100}% + ${clamped}px))`;
+        }, { passive: true });
+        const endSwipe = () => {
             if (touchStartX === null) return;
-            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dx = dragDx;
             touchStartX = null;
-            if (Math.abs(dx) < 42) return;
-            const items = [...document.querySelectorAll('.bottom-nav-item[data-bottom-view]')];
+            dragDx = 0;
+            bottomNavEl.classList.remove('dragging');
+            if (Math.abs(dx) < 36) {
+                const items = tabItems();
+                const current = items.findIndex(item => item.classList.contains('active'));
+                if (indicatorEl && current >= 0) indicatorEl.style.transform = `translateX(${current * 100}%)`;
+                return;
+            }
+            suppressClick = true;
+            setTimeout(() => { suppressClick = false; }, 350);
+            const items = tabItems();
             const current = items.findIndex(item => item.classList.contains('active'));
             const next = Math.min(items.length - 1, Math.max(0, current + (dx < 0 ? 1 : -1)));
             if (next !== current && items[next]) items[next].click();
-        }, { passive: true });
+            else if (indicatorEl && current >= 0) indicatorEl.style.transform = `translateX(${current * 100}%)`;
+        };
+        bottomNavEl.addEventListener('touchend', endSwipe, { passive: true });
+        bottomNavEl.addEventListener('touchcancel', endSwipe, { passive: true });
     }
 
     // Collapsed mobile search: tapping the icon expands and focuses.
