@@ -2695,6 +2695,8 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
     .bottom-nav-item { height: 44px; }
     .content-area { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+    /* Keep the mini player clear of the floating glass bar. */
+    .mini-player { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 
 @media (min-width: 901px) and (max-width: 1279px) {
