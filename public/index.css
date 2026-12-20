@@ -2739,13 +2739,26 @@ button, a, .video-card, .nav-item, .rec-chip {
     body:has(#view-watch.active) .top-bar { display: none; }
     body:has(#view-watch.active) .back-btn { display: none; }
     body:has(#view-watch.active) .content-area { padding: 0 0 calc(92px + env(safe-area-inset-bottom)); }
+    /* Fixed, not sticky: sticky is contained by .player-col, so the
+       player scrolled away once the suggested list took over. Reserve
+       its height at the top of the layout so the title starts below it. */
+    body:has(#view-watch.active) .watch-layout {
+        padding-top: min(56.25vw, 100dvh);
+    }
     body:has(#view-watch.active) .player-wrap {
-        position: sticky;
+        position: fixed;
         top: 0;
+        left: 0;
+        width: 100%;
+        height: min(56.25vw, 100dvh);
+        aspect-ratio: auto;
         z-index: 1500;
         border-radius: 0;
         box-shadow: 0 10px 30px rgba(0,0,0,0.45);
     }
+    /* The slide-in transform would make the fixed player anchor to the
+       view instead of the viewport, and push the page sideways. */
+    body:has(#view-watch.active) #view-watch { animation: none; }
     /* No visible scrollbar on the mobile watch page. */
     body:has(#view-watch.active) { scrollbar-width: none; }
     body:has(#view-watch.active)::-webkit-scrollbar,
@@ -2757,6 +2770,10 @@ button, a, .video-card, .nav-item, .rec-chip {
         margin-left: 16px;
         margin-right: 16px;
     }
+    /* .suggested-col is width:100% at this breakpoint; with the 16px
+       margins above that made the page 32px wider than the screen and
+       scrollable sideways. Auto width lets the margins fit inside. */
+    body:has(#view-watch.active) .suggested-col { width: auto; }
     body:has(#view-watch.active) .player-drag-handle {
         display: block;
         position: absolute;
