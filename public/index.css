@@ -2701,6 +2701,105 @@ button, a, .video-card, .nav-item, .rec-chip {
     .bottom-nav.dragging .bottom-nav-indicator { transition: none; }
 }
 
+
+/* Touch devices: iOS treats the first tap as hover when hover reveals
+   or moves content, so opening a video needed two taps. Neutralise
+   hover on touch and give instant press feedback instead. */
+@media (hover: none) {
+    .video-card:hover { transform: none; box-shadow: none; }
+    .video-card:hover .card-thumb-wrap img { transform: none; }
+    .card-bookmark-btn { opacity: 0.85; }
+    .video-card:active { transform: scale(0.985); transition: transform 0.08s ease; }
+    .bottom-nav-item:active { transform: scale(0.94); }
+    .rec-chip:active, .nav-item:active { opacity: 0.75; }
+}
+
+
+/* Mixed grids (search results): a Short must not stretch the whole row.
+   Its thumbnail crops to 16/9 like the long videos beside it; the tall
+   9/16 card stays only in the Shorts shelf/grid. */
+.video-grid { align-items: start; }
+.video-grid:not(.shorts-grid) .video-card.short-card .card-thumb-wrap {
+    aspect-ratio: 16 / 9;
+}
+
+
+/* Mobile watch: the column flex layout shrank the player column to its
+   content width, leaving the video squeezed into the left corner. */
+@media (max-width: 900px) {
+    .watch-layout { align-items: stretch; }
+    .player-col { width: 100%; }
+}
+
+
+/* Mobile watch like the YouTube app: no header/back row, the player
+   sticks full-bleed to the top, swipe down on its handle to go home. */
+.player-drag-handle { display: none; }
+@media (max-width: 900px) {
+    body:has(#view-watch.active) .top-bar { display: none; }
+    body:has(#view-watch.active) .back-btn { display: none; }
+    body:has(#view-watch.active) .content-area { padding: 0 0 calc(92px + env(safe-area-inset-bottom)); }
+    /* Fixed, not sticky: sticky is contained by .player-col, so the
+       player scrolled away once the suggested list took over. Reserve
+       its height at the top of the layout so the title starts below it. */
+    body:has(#view-watch.active) .watch-layout {
+        padding-top: min(56.25vw, 100dvh);
+    }
+    body:has(#view-watch.active) .player-wrap {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: min(56.25vw, 100dvh);
+        aspect-ratio: auto;
+        z-index: 1500;
+        border-radius: 0;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    /* The slide-in transform would make the fixed player anchor to the
+       view instead of the viewport, and push the page sideways. */
+    body:has(#view-watch.active) #view-watch { animation: none; }
+    /* No visible scrollbar on the mobile watch page. */
+    body:has(#view-watch.active) { scrollbar-width: none; }
+    body:has(#view-watch.active)::-webkit-scrollbar,
+    body:has(#view-watch.active) .content-area::-webkit-scrollbar { display: none; width: 0; }
+    body:has(#view-watch.active) .suggested-col { overflow: hidden; }
+    body:has(#view-watch.active) .suggested-item { min-width: 0; }
+    body:has(#view-watch.active) .player-col > *:not(.player-wrap),
+    body:has(#view-watch.active) .suggested-col {
+        margin-left: 16px;
+        margin-right: 16px;
+    }
+    /* .suggested-col is width:100% at this breakpoint; with the 16px
+       margins above that made the page 32px wider than the screen and
+       scrollable sideways. Auto width lets the margins fit inside. */
+    body:has(#view-watch.active) .suggested-col { width: auto; }
+    body:has(#view-watch.active) .player-drag-handle {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 200px;
+        height: 44px;
+        z-index: 3;
+        touch-action: none;
+    }
+    body:has(#view-watch.active) .player-drag-handle::after {
+        content: '';
+        position: absolute;
+        top: 7px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 44px;
+        height: 5px;
+        border-radius: 3px;
+        background: rgba(255,255,255,0.85);
+        border: 1px solid rgba(0,0,0,0.35);
+        box-shadow: 0 1px 6px rgba(0,0,0,0.45);
+    }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
