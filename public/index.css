@@ -2800,6 +2800,28 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
 }
 
+
+/* Mobile watch: leave room for the status bar / Dynamic Island above
+   the fixed player, like the YouTube app, instead of sliding under it. */
+@media (max-width: 900px) {
+    body:has(#view-watch.active) .watch-layout {
+        padding-top: calc(min(56.25vw, 100dvh) + env(safe-area-inset-top));
+    }
+    body:has(#view-watch.active) .player-wrap {
+        top: env(safe-area-inset-top);
+    }
+    body:has(#view-watch.active)::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(safe-area-inset-top);
+        background: #000;
+        z-index: 1500;
+    }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
