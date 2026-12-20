@@ -2723,6 +2723,14 @@ button, a, .video-card, .nav-item, .rec-chip {
     aspect-ratio: 16 / 9;
 }
 
+
+/* Mobile watch: the column flex layout shrank the player column to its
+   content width, leaving the video squeezed into the left corner. */
+@media (max-width: 900px) {
+    .watch-layout { align-items: stretch; }
+    .player-col { width: 100%; }
+}
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
