@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackStamp = 0;      // when playbackTime was reported
     let viewBeforeWatch = 'home'; // where the user was before opening a video
     let scrollBeforeWatch = 0;    // and how far down that page they were
+    let channelReturnView = 'home'; // where the channel page's back button should go
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -487,6 +488,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function returnFromWatch() {
         const target = (viewBeforeWatch && viewBeforeWatch !== 'watch') ? viewBeforeWatch : 'home';
         switchView(target);
+        if (target === 'channel') {
+            // switchView('channel') records 'watch' as the previous view, so
+            // the channel back button would reopen the video just minimized
+            // instead of leaving the channel. Restore where back should go.
+            sessionStorage.setItem('yt_nocookie_prev_view', channelReturnView);
+        }
         requestAnimationFrame(() => window.scrollTo({ top: scrollBeforeWatch, behavior: 'instant' }));
     }
 
@@ -1987,6 +1994,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (view !== 'watch') {
             viewBeforeWatch = view || 'home';
             scrollBeforeWatch = window.scrollY || 0;
+            if (view === 'channel') {
+                const pv = sessionStorage.getItem('yt_nocookie_prev_view');
+                channelReturnView = (pv && pv !== 'watch' && pv !== 'shorts' && pv !== 'channel') ? pv : 'home';
+            }
         }
         if (options.playlistContext) {
             activePlaylistContext = options.playlistContext;
