@@ -2822,6 +2822,31 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
 }
 
+/* The glass bar sat too high on phones with a home indicator: the full
+   safe-area inset plus 10px left a big empty gap under it. Sit it closer
+   to the bottom edge, still clear of the indicator. */
+@media (max-width: 900px) {
+    .bottom-nav,
+    body:has(#view-shorts.active) .bottom-nav {
+        bottom: max(10px, calc(env(safe-area-inset-bottom) - 16px));
+    }
+    /* Everything anchored above the bar follows it down, keeping the
+       same gaps as before instead of floating higher. */
+    .mini-player {
+        bottom: calc(max(10px, calc(env(safe-area-inset-bottom) - 16px)) + 68px);
+    }
+    .content-area {
+        padding-bottom: calc(max(10px, calc(env(safe-area-inset-bottom) - 16px)) + 82px);
+    }
+    body:has(#view-watch.active) .content-area {
+        padding-bottom: calc(max(10px, calc(env(safe-area-inset-bottom) - 16px)) + 82px);
+    }
+    body:has(#view-shorts.active) .shorts-info,
+    body:has(#view-shorts.active) .shorts-actions {
+        bottom: calc(max(10px, calc(env(safe-area-inset-bottom) - 16px)) + 86px) !important;
+    }
+}
+
 /* Narrow desktop watch: sidebar (264px) + suggested rail (360px) left
    the player only 169px wide at 901px and 292px at 1024px. Stack the
    suggested list under the player in this range only; full desktop
