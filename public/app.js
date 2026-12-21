@@ -17,6 +17,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let searchResults = [];
     let isSearching = false;
     let miniVideoData = null;   // video object currently in mini player
+    let playbackTime = 0;       // last reported position of the active player
+    let playbackState = -1;     // 1 = playing, 2 = paused
+    let playbackStamp = 0;      // when playbackTime was reported
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -623,10 +626,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function currentPlaybackSeconds() {
+        let t = playbackTime || 0;
+        if (playbackState === 1 && playbackStamp) t += (Date.now() - playbackStamp) / 1000;
+        return Math.max(0, Math.floor(t));
+    }
+
     function activateMiniPlayer() {
-        const elapsed = watchStartTime ? Math.floor((Date.now() - watchStartTime) / 1000) : 0;
+        const elapsed = currentPlaybackSeconds();
         const startParam = elapsed > 2 ? `&start=${elapsed}` : '';
-        miniFrame.src = `https://www.youtube-nocookie.com/embed/${miniVideoData.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1`;
+        playbackTime = elapsed;
+        playbackStamp = Date.now();
+        miniFrame.src = `https://www.youtube-nocookie.com/embed/${miniVideoData.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
         miniPlayerTitle.textContent = miniVideoData.title || '';
         miniPlayer.style.display = 'block';
         videoFrame.src = ''; // dừng iframe chính
@@ -638,7 +649,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     miniExpandBtn.addEventListener('click', () => {
-        if (miniVideoData) openWatch(miniVideoData);
+        if (miniVideoData) openWatch(miniVideoData, { startAt: currentPlaybackSeconds() });
     });
 
     miniCloseBtn.addEventListener('click', () => {
@@ -1971,7 +1982,11 @@ document.addEventListener('DOMContentLoaded', () => {
         watchStartTime = Date.now();
         activeWatchSession = { id: video.id, startedAt: watchStartTime };
         hasAutoAdvanced = false;
-        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        playbackTime = options.startAt || 0;
+        playbackState = -1;
+        playbackStamp = Date.now();
+        const startParam = options.startAt > 2 ? `&start=${Math.floor(options.startAt)}` : '';
+        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
@@ -2026,13 +2041,27 @@ document.addEventListener('DOMContentLoaded', () => {
             videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'videoFrame' }), '*');
         } catch (e) { }
     });
+    miniFrame.addEventListener('load', () => {
+        try {
+            miniFrame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'miniFrame' }), '*');
+        } catch (e) { }
+    });
 
     // Auto-advance: when the current video ends, play the first related video.
     window.addEventListener('message', (e) => {
-        if (e.source !== videoFrame.contentWindow) return;
+        const fromMain = e.source === videoFrame.contentWindow;
+        const fromMini = e.source === miniFrame.contentWindow;
+        if (!fromMain && !fromMini) return;
         let data;
         try { data = JSON.parse(e.data); } catch (err) { return; }
-        if (data.event === 'infoDelivery' && data.info && data.info.playerState === 0 && !hasAutoAdvanced) {
+        if (data.event === 'infoDelivery' && data.info) {
+            if (typeof data.info.currentTime === 'number') {
+                playbackTime = data.info.currentTime;
+                playbackStamp = Date.now();
+            }
+            if (typeof data.info.playerState === 'number') playbackState = data.info.playerState;
+        }
+        if (fromMain && data.event === 'infoDelivery' && data.info && data.info.playerState === 0 && !hasAutoAdvanced) {
             hasAutoAdvanced = true;
             playNextSuggested();
         }
