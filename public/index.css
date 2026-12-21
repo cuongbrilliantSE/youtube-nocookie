@@ -2822,6 +2822,18 @@ button, a, .video-card, .nav-item, .rec-chip {
     }
 }
 
+/* Narrow desktop watch: sidebar (264px) + suggested rail (360px) left
+   the player only 169px wide at 901px and 292px at 1024px. Stack the
+   suggested list under the player in this range only; full desktop
+   (>=1280px) and mobile (<=900px) are unchanged. */
+@media (min-width: 901px) and (max-width: 1279px) {
+    .content-area { padding-left: 24px; padding-right: 24px; }
+    .watch-layout { flex-direction: column; }
+    .player-col { width: 100%; }
+    .suggested-col { width: 100%; }
+}
+
+
 @media (min-width: 901px) and (max-width: 1279px) {
     .shorts-item {
         padding-right: 76px;
