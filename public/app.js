@@ -20,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackTime = 0;       // last reported position of the active player
     let playbackState = -1;     // 1 = playing, 2 = paused
     let playbackStamp = 0;      // when playbackTime was reported
+    let viewBeforeWatch = 'home'; // where the user was before opening a video
+    let scrollBeforeWatch = 0;    // and how far down that page they were
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -479,7 +481,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Mobile watch: swipe down on the player handle to return home
+    // Leave the watch page back to wherever the user came from (search
+    // results, channel, saved...), keeping that page exactly as it was;
+    // the video continues in the mini player.
+    function returnFromWatch() {
+        const target = (viewBeforeWatch && viewBeforeWatch !== 'watch') ? viewBeforeWatch : 'home';
+        switchView(target);
+        requestAnimationFrame(() => window.scrollTo({ top: scrollBeforeWatch, behavior: 'instant' }));
+    }
+
+    // Mobile watch: swipe down on the player handle to return
     // (the video continues in the mini player).
     const playerDragHandle = document.getElementById('playerDragHandle');
     if (playerDragHandle) {
@@ -491,11 +502,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (dragStartY === null) return;
             if (e.touches[0].clientY - dragStartY > 50) {
                 dragStartY = null;
-                goHome();
+                returnFromWatch();
             }
         }, { passive: true });
         playerDragHandle.addEventListener('touchend', () => { dragStartY = null; }, { passive: true });
-        playerDragHandle.addEventListener('click', goHome);
+        playerDragHandle.addEventListener('click', returnFromWatch);
     }
 
     const mobileLogo = document.getElementById('mobileLogo');
@@ -1971,6 +1982,10 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         flushActiveWatchDuration();
+        if (view !== 'watch') {
+            viewBeforeWatch = view || 'home';
+            scrollBeforeWatch = window.scrollY || 0;
+        }
         if (options.playlistContext) {
             activePlaylistContext = options.playlistContext;
         } else if (!options.keepPlaylist) {
@@ -2202,7 +2217,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     backBtn.addEventListener('click', () => {
-        switchView('home');
+        returnFromWatch();
     });
 
     saveBtn.addEventListener('click', () => {
