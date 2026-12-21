@@ -567,13 +567,6 @@ document.addEventListener('DOMContentLoaded', () => {
         bottomNavEl.addEventListener('touchcancel', endSwipe, { passive: true });
     }
 
-    // Collapsed mobile search: tapping the icon expands and focuses.
-    const searchSubmitBtnEl = document.getElementById('searchSubmitBtn');
-    if (searchSubmitBtnEl) searchSubmitBtnEl.addEventListener('click', () => {
-        if (window.innerWidth <= 900 && document.activeElement !== searchInput && !searchInput.value.trim()) {
-            searchInput.focus();
-        }
-    });
 
     // Mobile bottom Liquid Glass tab bar: reuse sidebar nav actions.
     document.querySelectorAll('.bottom-nav-item[data-bottom-view]').forEach(item => {
@@ -959,6 +952,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (searchSubmitBtn) {
         searchSubmitBtn.addEventListener('click', () => {
+            // Collapsed mobile search: the first tap expands and focuses
+            // (selecting the old query so it can be replaced), even when a
+            // previous search is still in the box. Only a tap while the
+            // input is already focused submits.
+            if (window.innerWidth <= 900 && document.activeElement !== searchInput) {
+                searchInput.focus();
+                searchInput.select();
+                return;
+            }
             submitSearchQuery(searchInput.value);
         });
     }
