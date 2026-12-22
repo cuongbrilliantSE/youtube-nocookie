@@ -20,6 +20,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackTime = 0;       // last reported position of the active player
     let playbackState = -1;     // 1 = playing, 2 = paused
     let playbackStamp = 0;      // when playbackTime was reported
+    let viewBeforeWatch = 'home'; // where the user was before opening a video
+    let scrollBeforeWatch = 0;    // and how far down that page they were
+    let channelReturnView = 'home'; // where the channel page's back button should go
+    let keepHomeFeedOnReturn = false; // returning home keeps the feed as it was
+    let scrollBeforeChannel = 0; // where the user was before opening a channel page
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -386,7 +391,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 switchView('home');
             }
         } else {
-            switchView(prevView === 'watch' ? 'home' : prevView);
+            const target = prevView === 'watch' ? 'home' : prevView;
+            // Back from a channel is a return, not a fresh visit: keep the
+            // home feed as it was (opening a video changed its cache key)
+            // and land back at the scroll position the user left.
+            if (target === 'home' && !query && recVideos.length > 0) {
+                keepHomeFeedOnReturn = true;
+            }
+            switchView(target);
+            requestAnimationFrame(() => window.scrollTo({ top: scrollBeforeChannel, behavior: 'instant' }));
         }
     });
 
@@ -479,7 +492,30 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Mobile watch: swipe down on the player handle to return home
+    // Leave the watch page back to wherever the user came from (search
+    // results, channel, saved...), keeping that page exactly as it was;
+    // the video continues in the mini player.
+    function returnFromWatch() {
+        const target = (viewBeforeWatch && viewBeforeWatch !== 'watch') ? viewBeforeWatch : 'home';
+        // Opening the video added it to history, which changes the home
+        // feed's cache key, so switchView('home') would clear the grid and
+        // load fresh recommendations instead of returning to the feed the
+        // user left. Keep that feed for this return only; explicitly going
+        // home (logo, Trang chủ tab) still refreshes as before.
+        if (target === 'home' && !query && recVideos.length > 0) {
+            keepHomeFeedOnReturn = true;
+        }
+        switchView(target);
+        if (target === 'channel') {
+            // switchView('channel') records 'watch' as the previous view, so
+            // the channel back button would reopen the video just minimized
+            // instead of leaving the channel. Restore where back should go.
+            sessionStorage.setItem('yt_nocookie_prev_view', channelReturnView);
+        }
+        requestAnimationFrame(() => window.scrollTo({ top: scrollBeforeWatch, behavior: 'instant' }));
+    }
+
+    // Mobile watch: swipe down on the player handle to return
     // (the video continues in the mini player).
     const playerDragHandle = document.getElementById('playerDragHandle');
     if (playerDragHandle) {
@@ -491,11 +527,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (dragStartY === null) return;
             if (e.touches[0].clientY - dragStartY > 50) {
                 dragStartY = null;
-                goHome();
+                returnFromWatch();
             }
         }, { passive: true });
         playerDragHandle.addEventListener('touchend', () => { dragStartY = null; }, { passive: true });
-        playerDragHandle.addEventListener('click', goHome);
+        playerDragHandle.addEventListener('click', returnFromWatch);
     }
 
     const mobileLogo = document.getElementById('mobileLogo');
@@ -556,13 +592,6 @@ document.addEventListener('DOMContentLoaded', () => {
         bottomNavEl.addEventListener('touchcancel', endSwipe, { passive: true });
     }
 
-    // Collapsed mobile search: tapping the icon expands and focuses.
-    const searchSubmitBtnEl = document.getElementById('searchSubmitBtn');
-    if (searchSubmitBtnEl) searchSubmitBtnEl.addEventListener('click', () => {
-        if (window.innerWidth <= 900 && document.activeElement !== searchInput && !searchInput.value.trim()) {
-            searchInput.focus();
-        }
-    });
 
     // Mobile bottom Liquid Glass tab bar: reuse sidebar nav actions.
     document.querySelectorAll('.bottom-nav-item[data-bottom-view]').forEach(item => {
@@ -577,6 +606,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (view === 'shorts' && v !== 'shorts') stopShortsPlayer();
         if (v === 'channel') {
             sessionStorage.setItem('yt_nocookie_prev_view', view);
+            // Remember where the page under the channel was scrolled to,
+            // unless we are coming back from a video (that scroll is the
+            // watch page's, not the page the channel was opened from).
+            if (view !== 'watch' && view !== 'channel') {
+                scrollBeforeChannel = window.scrollY || 0;
+            }
         }
 
         view = v;
@@ -948,6 +983,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (searchSubmitBtn) {
         searchSubmitBtn.addEventListener('click', () => {
+            // Collapsed mobile search: the first tap expands and focuses
+            // (selecting the old query so it can be replaced), even when a
+            // previous search is still in the box. Only a tap while the
+            // input is already focused submits.
+            if (window.innerWidth <= 900 && document.activeElement !== searchInput) {
+                searchInput.focus();
+                searchInput.select();
+                return;
+            }
             submitSearchQuery(searchInput.value);
         });
     }
@@ -1557,6 +1601,18 @@ document.addEventListener('DOMContentLoaded', () => {
         homeHeading.textContent = 'Dành cho bạn';
         homeHeading.style.display = '';
 
+        if (keepHomeFeedOnReturn) {
+            keepHomeFeedOnReturn = false;
+            if (recVideos.length > 0) {
+                homeEmpty.style.display = 'none';
+                gridLoader.style.display = 'none';
+                if (homeRefreshBtn) homeRefreshBtn.style.display = 'inline-flex';
+                renderRecChips();
+                renderHomeFeed(recVideos);
+                return;
+            }
+        }
+
         const ytHistory = (history || []).filter(item => item && item.id && (!item.platform || item.platform === 'youtube'));
         if (!Recommender || ytHistory.length === 0) {
             recVideos = [];
@@ -1971,6 +2027,14 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         flushActiveWatchDuration();
+        if (view !== 'watch') {
+            viewBeforeWatch = view || 'home';
+            scrollBeforeWatch = window.scrollY || 0;
+            if (view === 'channel') {
+                const pv = sessionStorage.getItem('yt_nocookie_prev_view');
+                channelReturnView = (pv && pv !== 'watch' && pv !== 'shorts' && pv !== 'channel') ? pv : 'home';
+            }
+        }
         if (options.playlistContext) {
             activePlaylistContext = options.playlistContext;
         } else if (!options.keepPlaylist) {
@@ -2202,7 +2266,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     backBtn.addEventListener('click', () => {
-        switchView('home');
+        returnFromWatch();
     });
 
     saveBtn.addEventListener('click', () => {
