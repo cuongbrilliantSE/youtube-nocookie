@@ -23,6 +23,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let viewBeforeWatch = 'home'; // where the user was before opening a video
     let scrollBeforeWatch = 0;    // and how far down that page they were
     let channelReturnView = 'home'; // where the channel page's back button should go
+    let keepHomeFeedOnReturn = false; // returning home keeps the feed as it was
+    let scrollBeforeChannel = 0; // where the user was before opening a channel page
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -389,7 +391,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 switchView('home');
             }
         } else {
-            switchView(prevView === 'watch' ? 'home' : prevView);
+            const target = prevView === 'watch' ? 'home' : prevView;
+            // Back from a channel is a return, not a fresh visit: keep the
+            // home feed as it was (opening a video changed its cache key)
+            // and land back at the scroll position the user left.
+            if (target === 'home' && !query && recVideos.length > 0) {
+                keepHomeFeedOnReturn = true;
+            }
+            switchView(target);
+            requestAnimationFrame(() => window.scrollTo({ top: scrollBeforeChannel, behavior: 'instant' }));
         }
     });
 
@@ -487,6 +497,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // the video continues in the mini player.
     function returnFromWatch() {
         const target = (viewBeforeWatch && viewBeforeWatch !== 'watch') ? viewBeforeWatch : 'home';
+        // Opening the video added it to history, which changes the home
+        // feed's cache key, so switchView('home') would clear the grid and
+        // load fresh recommendations instead of returning to the feed the
+        // user left. Keep that feed for this return only; explicitly going
+        // home (logo, Trang chủ tab) still refreshes as before.
+        if (target === 'home' && !query && recVideos.length > 0) {
+            keepHomeFeedOnReturn = true;
+        }
         switchView(target);
         if (target === 'channel') {
             // switchView('channel') records 'watch' as the previous view, so
@@ -588,6 +606,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (view === 'shorts' && v !== 'shorts') stopShortsPlayer();
         if (v === 'channel') {
             sessionStorage.setItem('yt_nocookie_prev_view', view);
+            // Remember where the page under the channel was scrolled to,
+            // unless we are coming back from a video (that scroll is the
+            // watch page's, not the page the channel was opened from).
+            if (view !== 'watch' && view !== 'channel') {
+                scrollBeforeChannel = window.scrollY || 0;
+            }
         }
 
         view = v;
@@ -1576,6 +1600,18 @@ document.addEventListener('DOMContentLoaded', () => {
         currentChannelFilter = null;
         homeHeading.textContent = 'Dành cho bạn';
         homeHeading.style.display = '';
+
+        if (keepHomeFeedOnReturn) {
+            keepHomeFeedOnReturn = false;
+            if (recVideos.length > 0) {
+                homeEmpty.style.display = 'none';
+                gridLoader.style.display = 'none';
+                if (homeRefreshBtn) homeRefreshBtn.style.display = 'inline-flex';
+                renderRecChips();
+                renderHomeFeed(recVideos);
+                return;
+            }
+        }
 
         const ytHistory = (history || []).filter(item => item && item.id && (!item.platform || item.platform === 'youtube'));
         if (!Recommender || ytHistory.length === 0) {
