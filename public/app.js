@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackState = -1;     // 1 = playing, 2 = paused
     let playbackStamp = 0;      // when playbackTime was reported
     let playbackDuration = 0;   // duration reported by the player, seconds
+    let mutedAutoplayPending = false; // advanced in background muted; unmute on focus
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -1988,7 +1989,8 @@ document.addEventListener('DOMContentLoaded', () => {
         playbackState = -1;
         playbackStamp = Date.now();
         const startParam = options.startAt > 2 ? `&start=${Math.floor(options.startAt)}` : '';
-        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${options.mutedAutoplay ? '&mute=1' : ''}${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        mutedAutoplayPending = !!options.mutedAutoplay;
 
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
@@ -2084,19 +2086,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
     setInterval(checkPlaybackEnded, 2000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkPlaybackEnded(); });
-    window.addEventListener('focus', checkPlaybackEnded);
+    function resumeAudiblePlayback() {
+        checkPlaybackEnded();
+        if (!mutedAutoplayPending) return;
+        mutedAutoplayPending = false;
+        try {
+            videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+            videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+        } catch (e) { }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAudiblePlayback(); });
+    window.addEventListener('focus', resumeAudiblePlayback);
 
     function playNextSuggested() {
         if (activePlaylistContext && Array.isArray(activePlaylistContext.videos) && activePlaylistContext.videos.length > 0 && currentVideo) {
             const idx = activePlaylistContext.videos.findIndex(v => v.id === currentVideo.id);
             if (idx >= 0 && idx + 1 < activePlaylistContext.videos.length) {
-                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true });
+                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true, mutedAutoplay: document.hidden || !document.hasFocus() });
                 return;
             }
         }
         if (!currentSuggested.length) return;
-        openWatch(currentSuggested[0]);
+        openWatch(currentSuggested[0], { mutedAutoplay: document.hidden || !document.hasFocus() });
     }
 
     function openWatchById(id, opts = {}) {
