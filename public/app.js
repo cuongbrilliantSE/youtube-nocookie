@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackTime = 0;       // last reported position of the active player
     let playbackState = -1;     // 1 = playing, 2 = paused
     let playbackStamp = 0;      // when playbackTime was reported
+    let playbackDuration = 0;   // duration reported by the player, seconds
     let viewBeforeWatch = 'home'; // where the user was before opening a video
     let scrollBeforeWatch = 0;    // and how far down that page they were
     let channelReturnView = 'home'; // where the channel page's back button should go
@@ -2046,6 +2047,7 @@ document.addEventListener('DOMContentLoaded', () => {
         watchStartTime = Date.now();
         activeWatchSession = { id: video.id, startedAt: watchStartTime };
         hasAutoAdvanced = false;
+        playbackDuration = 0;
         playbackTime = options.startAt || 0;
         playbackState = -1;
         playbackStamp = Date.now();
@@ -2124,12 +2126,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 playbackStamp = Date.now();
             }
             if (typeof data.info.playerState === 'number') playbackState = data.info.playerState;
+            if (typeof data.info.duration === 'number' && data.info.duration > 0) playbackDuration = data.info.duration;
         }
         if (fromMain && data.event === 'infoDelivery' && data.info && data.info.playerState === 0 && !hasAutoAdvanced) {
             hasAutoAdvanced = true;
             playNextSuggested();
         }
     });
+
+    // Watchdog: in an unfocused/incognito tab the browser throttles the
+    // embed's timers and the "ended" (playerState 0) message may never
+    // arrive. If extrapolated playback time passes the duration while
+    // the player was playing, advance ourselves. Paused (state 2) near
+    // the end must not advance.
+    function checkPlaybackEnded() {
+        if (view !== 'watch' || hasAutoAdvanced || !currentVideo) return;
+        if (!playbackDuration || playbackState !== 1) return;
+        if (currentPlaybackSeconds() >= playbackDuration - 0.5) {
+            hasAutoAdvanced = true;
+            playNextSuggested();
+        }
+    }
+    setInterval(checkPlaybackEnded, 2000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkPlaybackEnded(); });
+    window.addEventListener('focus', checkPlaybackEnded);
 
     function playNextSuggested() {
         if (activePlaylistContext && Array.isArray(activePlaylistContext.videos) && activePlaylistContext.videos.length > 0 && currentVideo) {
