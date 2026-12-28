@@ -21,7 +21,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackState = -1;     // 1 = playing, 2 = paused
     let playbackStamp = 0;      // when playbackTime was reported
     let playbackDuration = 0;   // duration reported by the player, seconds
-    let mutedAutoplayPending = false; // advanced in background muted; unmute on focus
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -1989,8 +1988,19 @@ document.addEventListener('DOMContentLoaded', () => {
         playbackState = -1;
         playbackStamp = Date.now();
         const startParam = options.startAt > 2 ? `&start=${Math.floor(options.startAt)}` : '';
-        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${options.mutedAutoplay ? '&mute=1' : ''}${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-        mutedAutoplayPending = !!options.mutedAutoplay;
+        if (options.reusePlayer && videoFrame.src.includes('/embed/')) {
+            // Keep the same player instance: reloading the iframe loses
+            // audible-autoplay permission in an unfocused tab, while
+            // loadVideoById on the already-playing player keeps sound.
+            try {
+                videoFrame.contentWindow.postMessage(JSON.stringify({
+                    event: 'command', func: 'loadVideoById',
+                    args: [{ videoId: video.id, startSeconds: options.startAt > 2 ? Math.floor(options.startAt) : 0 }]
+                }), '*');
+            } catch (e) { }
+        } else {
+            videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        }
 
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
@@ -2086,28 +2096,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
     setInterval(checkPlaybackEnded, 2000);
-    function resumeAudiblePlayback() {
-        checkPlaybackEnded();
-        if (!mutedAutoplayPending) return;
-        mutedAutoplayPending = false;
-        try {
-            videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
-            videoFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
-        } catch (e) { }
-    }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAudiblePlayback(); });
-    window.addEventListener('focus', resumeAudiblePlayback);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkPlaybackEnded(); });
+    window.addEventListener('focus', checkPlaybackEnded);
 
     function playNextSuggested() {
         if (activePlaylistContext && Array.isArray(activePlaylistContext.videos) && activePlaylistContext.videos.length > 0 && currentVideo) {
             const idx = activePlaylistContext.videos.findIndex(v => v.id === currentVideo.id);
             if (idx >= 0 && idx + 1 < activePlaylistContext.videos.length) {
-                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true, mutedAutoplay: document.hidden || !document.hasFocus() });
+                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true, reusePlayer: true });
                 return;
             }
         }
         if (!currentSuggested.length) return;
-        openWatch(currentSuggested[0], { mutedAutoplay: document.hidden || !document.hasFocus() });
+        openWatch(currentSuggested[0], { reusePlayer: true });
     }
 
     function openWatchById(id, opts = {}) {
