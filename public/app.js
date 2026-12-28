@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let playbackTime = 0;       // last reported position of the active player
     let playbackState = -1;     // 1 = playing, 2 = paused
     let playbackStamp = 0;      // when playbackTime was reported
+    let playbackDuration = 0;   // duration reported by the player, seconds
     let watchStartTime = null;  // Date.now() when current video started playing
     let currentSuggested = []; // related videos loaded for the currently open video
     let hasAutoAdvanced = false; // guards against firing auto-advance more than once per video
@@ -1982,11 +1983,24 @@ document.addEventListener('DOMContentLoaded', () => {
         watchStartTime = Date.now();
         activeWatchSession = { id: video.id, startedAt: watchStartTime };
         hasAutoAdvanced = false;
+        playbackDuration = 0;
         playbackTime = options.startAt || 0;
         playbackState = -1;
         playbackStamp = Date.now();
         const startParam = options.startAt > 2 ? `&start=${Math.floor(options.startAt)}` : '';
-        videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        if (options.reusePlayer && videoFrame.src.includes('/embed/')) {
+            // Keep the same player instance: reloading the iframe loses
+            // audible-autoplay permission in an unfocused tab, while
+            // loadVideoById on the already-playing player keeps sound.
+            try {
+                videoFrame.contentWindow.postMessage(JSON.stringify({
+                    event: 'command', func: 'loadVideoById',
+                    args: [{ videoId: video.id, startSeconds: options.startAt > 2 ? Math.floor(options.startAt) : 0 }]
+                }), '*');
+            } catch (e) { }
+        } else {
+            videoFrame.src = `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1${startParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        }
 
         videoTitle.textContent = video.title || '';
         channelName.textContent = video.author || 'Không rõ kênh';
@@ -2060,6 +2074,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 playbackStamp = Date.now();
             }
             if (typeof data.info.playerState === 'number') playbackState = data.info.playerState;
+            if (typeof data.info.duration === 'number' && data.info.duration > 0) playbackDuration = data.info.duration;
         }
         if (fromMain && data.event === 'infoDelivery' && data.info && data.info.playerState === 0 && !hasAutoAdvanced) {
             hasAutoAdvanced = true;
@@ -2067,16 +2082,33 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Watchdog: in an unfocused/incognito tab the browser throttles the
+    // embed's timers and the "ended" (playerState 0) message may never
+    // arrive. If extrapolated playback time passes the duration while
+    // the player was playing, advance ourselves. Paused (state 2) near
+    // the end must not advance.
+    function checkPlaybackEnded() {
+        if (view !== 'watch' || hasAutoAdvanced || !currentVideo) return;
+        if (!playbackDuration || playbackState !== 1) return;
+        if (currentPlaybackSeconds() >= playbackDuration - 0.5) {
+            hasAutoAdvanced = true;
+            playNextSuggested();
+        }
+    }
+    setInterval(checkPlaybackEnded, 2000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkPlaybackEnded(); });
+    window.addEventListener('focus', checkPlaybackEnded);
+
     function playNextSuggested() {
         if (activePlaylistContext && Array.isArray(activePlaylistContext.videos) && activePlaylistContext.videos.length > 0 && currentVideo) {
             const idx = activePlaylistContext.videos.findIndex(v => v.id === currentVideo.id);
             if (idx >= 0 && idx + 1 < activePlaylistContext.videos.length) {
-                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true });
+                openWatch(activePlaylistContext.videos[idx + 1], { keepPlaylist: true, reusePlayer: true });
                 return;
             }
         }
         if (!currentSuggested.length) return;
-        openWatch(currentSuggested[0]);
+        openWatch(currentSuggested[0], { reusePlayer: true });
     }
 
     function openWatchById(id, opts = {}) {
